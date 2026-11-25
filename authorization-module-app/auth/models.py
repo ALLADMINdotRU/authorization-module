@@ -332,7 +332,7 @@ class Permission(Base):
     action: Mapped[str] = mapped_column(String(50), nullable=False)      # действие: view, create, edit, delete
     method: Mapped[str] = mapped_column(String(10), nullable=False)      # GET, POST, PATCH, DELETE
     path: Mapped[str] = mapped_column(String(200), nullable=False)       # /auth/admin/rest/users/{id}
-    protected: Mapped[bool] = mapped_column(Boolean, default=False)      # True = защищать (проверять право)
+    protected: Mapped[bool] = mapped_column(Boolean, default=True)       # True = защищать (по умолчанию закрыто)
     is_builtin: Mapped[bool] = mapped_column(Boolean, default=False)     # True = системный (нельзя редактировать)
     description: Mapped[str | None] = mapped_column(String(200))         # пояснение (опционально)
 

@@ -20,6 +20,7 @@
 """
 
 import logging
+from .constants import MODULE_NAME
 
 def setup_logging(level: str = "INFO"):
     """
@@ -31,5 +32,5 @@ def setup_logging(level: str = "INFO"):
         (берётся из settings.LOG_LEVEL)
     """
 
-    logger = logging.getLogger("auth")                                          # Получаем (или создаём) логгер с именем "auth"
+    logger = logging.getLogger(MODULE_NAME)                                          # Получаем (или создаём) логгер с именем "auth"
     logger.setLevel(getattr(logging, level.upper(), logging.INFO))              # Задаём уровень логирования (берется из level), по умолчанию INFO

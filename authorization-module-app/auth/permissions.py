@@ -1,0 +1,130 @@
+# ═══════════════════════════════════════════════════════════════
+# auth/permissions.py 
+# автопоиск эндпоинтов
+# ═══════════════════════════════════════════════════════════════
+"""
+Права доступа (RBAC): автопоиск эндпоинтов.
+
+Здесь: сбор эндпоинтов из app.routes и сохранение их в таблицу
+permissions (с определением namespace, resource, action).
+
+Полное имя права = f"{namespace}.{resource}.{action}" (например "auth.users.edit").
+"""
+import logging
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from .models import Permission
+from .constants import MODULE_NAME
+
+logger = logging.getLogger(__name__)
+
+NAMESPACE = MODULE_NAME   # префикс прав этого модуля
+
+# Маппинг HTTP-метода → действие
+METHOD_ACTION = {
+    "GET": "view",
+    "POST": "create",
+    "PATCH": "edit",
+    "PUT": "edit",
+    "DELETE": "delete",
+}
+
+# Публичные/служебные эндпоинты — НЕ попадают в права
+EXCLUDED_PATHS = {
+    "/", "/health", "/docs", "/openapi.json", "/redoc",
+    f"/{MODULE_NAME}/login",
+    f"/{MODULE_NAME}/refresh",
+    f"/{MODULE_NAME}/logout",
+}
+
+def resource_from_path(path: str) -> str:
+    """
+    Извлечь ресурс из пути (последний не-динамический сегмент).
+
+    Args:
+        path: путь эндпоинта (например "/auth/admin/rest/users/{id}")
+
+    Returns:
+        str — имя ресурса ("users")
+    """
+    segments = [s for s in path.split("/") if s]
+    for seg in reversed(segments):
+        if not seg.startswith("{"):      # пропускаем динамические {param}
+            return seg
+    return "unknown"
+
+
+def collect_endpoints(app) -> list[dict]:
+    """
+    Собрать эндпоинты из app.routes.
+
+    Args:
+        app: экземпляр FastAPI
+
+    Returns:
+        list[dict] — список эндпоинтов (namespace, resource, action, method, path)
+    """
+    endpoints = []
+    for route in app.routes:
+        # Берём только HTTP-роуты (у них есть methods)
+        if not hasattr(route, "methods") or not route.path:
+            continue
+
+        path = route.path
+        if path in EXCLUDED_PATHS:
+            continue
+
+        resource = resource_from_path(path)
+        for method in route.methods:
+            action = METHOD_ACTION.get(method)
+            if action:
+                endpoints.append({
+                    "namespace": NAMESPACE,
+                    "resource": resource,
+                    "action": action,
+                    "method": method,
+                    "path": path,
+                })
+
+    return endpoints
+
+
+async def sync_permissions(db: AsyncSession, app) -> None:
+    """
+    Синхронизировать таблицу permissions с эндпоинтами приложения.
+
+    Добавляет НОВЫЕ эндпоинты (которых ещё нет в БД). Существующие
+    НЕ трогаем — чтобы не перезатереть флаг protected, выставленный админом.
+
+    Args:
+        db: сессия БД
+        app: экземпляр FastAPI
+    """
+    endpoints = collect_endpoints(app)
+
+    # Загружаем существующие (method, path) для быстрой проверки
+    result = await db.execute(select(Permission.method, Permission.path))
+    existing = {(m, p) for m, p in result.all()}
+
+    added = 0
+    for ep in endpoints:
+        key = (ep["method"], ep["path"])
+        if key in existing:
+            continue   # уже есть — пропускаем
+
+        db.add(Permission(
+            namespace=ep["namespace"],
+            resource=ep["resource"],
+            action=ep["action"],
+            method=ep["method"],
+            path=ep["path"],
+            protected=True,     # по умолчанию открыт (админ потом включит)
+            is_builtin=False,
+        ))
+        added += 1
+
+    if added:
+        await db.commit()
+        logger.info("Добавлено эндпоинтов в permissions: %d", added)

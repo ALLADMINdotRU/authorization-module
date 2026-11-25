@@ -26,7 +26,7 @@ from .middleware.rate_limit import setup_rate_limiting
 
 from .logging_config import setup_logging 
 from .exceptions import register_error_handlers                                 # Кастомные бизнес-ошибки модуля (AuthError + подклассы)
-
+from .constants import MODULE_NAME
 
 class AuthModule:
     """
@@ -39,7 +39,7 @@ class AuthModule:
 
     def __init__(self):
         # Главный роутер модуля. Все эндпоинты будут под префиксом /auth
-        self.router = APIRouter(prefix="/auth")
+        self.router = APIRouter(prefix=f"/{MODULE_NAME}")
         # Флаг: был ли вызван init_app (защита от ошибок)
         self._initialized = False
 
