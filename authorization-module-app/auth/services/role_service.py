@@ -130,3 +130,22 @@ async def delete_role(db: AsyncSession, role: Role) -> None:
     logger.warning("Удалена роль '%s' (id=%s)", role.name, role.id)
 
 
+async def set_permissions(db: AsyncSession, role: Role, permissions: list[str]) -> Role:
+    """
+    Сохранить список прав роли.
+
+    Args:
+        db: сессия БД
+        role: роль
+        permissions: список строк "auth.users.view", ...
+
+    Returns:
+        Role — обновлённая роль
+    """
+    role.set_permissions(permissions)   # модель меняет поле
+    await db.commit()                   # сервис фиксирует
+    await db.refresh(role)
+
+    logger.info("Права роли '%s' обновлены (%d прав)", role.name, len(permissions))
+    return role
+

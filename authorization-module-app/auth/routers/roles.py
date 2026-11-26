@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..deps import get_db
 from ..models import User, Role
-from ..schemas import RoleCreate, RoleRead, RoleUpdate, Page
+from ..schemas import RoleCreate, RoleRead, RoleUpdate, Page, RolePermissions
 from ..security import admin_required
 from ..services import role_service
 from ..exceptions import RoleNotFound
@@ -125,3 +125,28 @@ async def delete_role(role_id: int, db: AsyncSession = Depends(get_db), _admin: 
 
     await role_service.delete_role(db, role)
     return None   # 204 No Content — тела нет
+
+
+# ═══════════════════════════════════════════════════════════════
+# ПРАВА РОЛИ (чекбоксы)
+# ═══════════════════════════════════════════════════════════════
+@router.get("/{role_id}/permissions", response_model=RolePermissions)
+async def get_role_permissions(role_id: int, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required),):
+    """Получить текущие права роли."""
+    role = await role_service.get_role_by_id(db, role_id)
+    if not role:
+        raise RoleNotFound(role_id)
+
+    return RolePermissions(permissions=role.permissions or [])
+
+
+@router.put("/{role_id}/permissions", response_model=RolePermissions)
+async def update_role_permissions(role_id: int, data: RolePermissions, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required),):
+    """Сохранить права роли (список чекбоксов)."""
+    role = await role_service.get_role_by_id(db, role_id)
+    if not role:
+        raise RoleNotFound(role_id)
+
+    await role_service.set_permissions(db, role, data.permissions)
+
+    return RolePermissions(permissions=role.permissions)

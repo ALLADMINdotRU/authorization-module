@@ -220,7 +220,7 @@ class TokenData(BaseModel):
 
 
 # ═══════════════════════════════════════════════════════════════
-# СХЕМЫ СПИСКОВ ЭНДПОЙНТОВ - автосписок эндпойнтов для раздачи прав
+# СХЕМЫ ПРАВ ДОСТУПА (RBAC)
 # ═══════════════════════════════════════════════════════════════
 
 class PermissionRead(ORMModel):
@@ -239,3 +239,8 @@ class PermissionRead(ORMModel):
 class PermissionUpdate(ORMModel):
     """Что принимаем при переключении защиты."""
     protected: bool
+
+
+class RolePermissions(ORMModel):
+    """Список прав роли (и при получении, и при сохранении)."""
+    permissions: list[str]   # ["auth.users.view", "auth.users.create", ...]

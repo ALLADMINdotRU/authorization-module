@@ -340,6 +340,10 @@ class Permission(Base):
         """Переключить защиту (только меняет поле, НЕ коммитит)."""
         self.protected = value
 
+    def set_permissions(self, permissions: list[str]) -> None:
+        """Заменить права роли (только меняет поле, НЕ коммитит)."""
+        self.permissions = permissions
+
     @property
     def name(self) -> str:
         """Полное имя права: 'auth.users.edit'."""
