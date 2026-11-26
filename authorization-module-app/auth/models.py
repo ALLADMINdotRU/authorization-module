@@ -336,6 +336,10 @@ class Permission(Base):
     is_builtin: Mapped[bool] = mapped_column(Boolean, default=False)     # True = системный (нельзя редактировать)
     description: Mapped[str | None] = mapped_column(String(200))         # пояснение (опционально)
 
+    def set_protected(self, value: bool) -> None:
+        """Переключить защиту (только меняет поле, НЕ коммитит)."""
+        self.protected = value
+
     @property
     def name(self) -> str:
         """Полное имя права: 'auth.users.edit'."""

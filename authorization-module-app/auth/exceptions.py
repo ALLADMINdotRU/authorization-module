@@ -184,6 +184,25 @@ class RoleInUse(AuthError):
         )
 
 
+class PermissionNotFound(AuthError):
+    """Эндпоинт (право) не найден."""
+    def __init__(self, permission_id: int):
+        super().__init__(
+            detail=f"Эндпоинт с id={permission_id} не найден",
+            status_code=404,
+            code="permission_not_found",
+        )
+
+
+class PermissionBuiltin(AuthError):
+    """Попытка изменить системный эндпоинт."""
+    def __init__(self):
+        super().__init__(
+            detail="Системный эндпоинт нельзя изменять",
+            status_code=400,
+            code="permission_builtin",
+        )
+
 
 # ═══════════════════════════════════════════════════════════════
 # ОШИБКИ, СВЯЗАННЫЕ С LDAP-СЕРВЕРАМИ

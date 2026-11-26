@@ -217,3 +217,25 @@ class Token(BaseModel):
 class TokenData(BaseModel):
     """Данные, зашитые в JWT-токене."""
     username: str | None = None
+
+
+# ═══════════════════════════════════════════════════════════════
+# СХЕМЫ СПИСКОВ ЭНДПОЙНТОВ - автосписок эндпойнтов для раздачи прав
+# ═══════════════════════════════════════════════════════════════
+
+class PermissionRead(ORMModel):
+    """Эндпоинт с флагом защиты — что возвращаем."""
+    id: int
+    namespace: str
+    resource: str
+    action: str
+    method: str
+    path: str
+    protected: bool
+    is_builtin: bool
+    name: str            # полное имя "auth.users.edit" (property модели)
+
+
+class PermissionUpdate(ORMModel):
+    """Что принимаем при переключении защиты."""
+    protected: bool
