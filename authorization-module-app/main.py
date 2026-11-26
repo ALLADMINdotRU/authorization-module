@@ -81,6 +81,21 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 
 
 # ═══════════════════════════════════════════════════════════════
+# ИНИЦИАЛИЗАЦИЯ МОДУЛЯ
+# ═══════════════════════════════════════════════════════════════
+# Создаём экземпляр модуля и передаём ему всё нужное
+auth_module = AuthModule()
+auth_module.init_app(
+    app=fastapi_app,
+    settings=settings,
+    get_db=get_db,
+)
+
+# Подключаем роутер модуля к приложению
+fastapi_app.include_router(auth_module.router)
+
+
+# ═══════════════════════════════════════════════════════════════
 # СОБЫТИЕ: СТАРТ ПРИЛОЖЕНИЯ  — создаём таблицы и seed-данные
 # ═══════════════════════════════════════════════════════════════
 # @fastapi_app.on_event("startup") — аналог вызова seed_defaults() в create_app()
@@ -111,21 +126,6 @@ async def on_startup():
 
         # 3. Автопоиск эндпоинтов → таблица permissions
         await sync_permissions(db, fastapi_app)
-
-
-# ═══════════════════════════════════════════════════════════════
-# ИНИЦИАЛИЗАЦИЯ МОДУЛЯ
-# ═══════════════════════════════════════════════════════════════
-# Создаём экземпляр модуля и передаём ему всё нужное
-auth_module = AuthModule()
-auth_module.init_app(
-    app=fastapi_app,
-    settings=settings,
-    get_db=get_db,
-)
-
-# Подключаем роутер модуля к приложению
-fastapi_app.include_router(auth_module.router)
 
 
 # ═══════════════════════════════════════════════════════════════

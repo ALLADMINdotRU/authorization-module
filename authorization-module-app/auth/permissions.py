@@ -56,9 +56,26 @@ def resource_from_path(path: str) -> str:
     return "unknown"
 
 
+def namespace_from_path(path: str) -> str:
+    """
+    Извлечь namespace (модуль) из первого сегмента пути.
+
+    Args:
+        path: путь эндпоинта (например "/auth/admin/rest/users")
+
+    Returns:
+        str — имя модуля ("auth", "orders", ...)
+    """
+    segments = [s for s in path.split("/") if s]
+    return segments[0] if segments else "unknown"
+
+
 def collect_endpoints(app) -> list[dict]:
     """
-    Собрать эндпоинты из app.routes.
+    Собрать эндпоинты из OpenAPI-схемы приложения.
+
+    Используем app.openapi(), т.к. он возвращает ПОЛНЫЕ пути всех
+    эндпоинтов (включая вложенные роутеры из include_router).
 
     Args:
         app: экземпляр FastAPI
@@ -67,24 +84,21 @@ def collect_endpoints(app) -> list[dict]:
         list[dict] — список эндпоинтов (namespace, resource, action, method, path)
     """
     endpoints = []
-    for route in app.routes:
-        # Берём только HTTP-роуты (у них есть methods)
-        if not hasattr(route, "methods") or not route.path:
-            continue
+    schema = app.openapi()
 
-        path = route.path
-        if path in EXCLUDED_PATHS:
+    for path, methods in schema.get("paths", {}).items():
+        if path in EXCLUDED_PATHS or path.startswith("/docs"):
             continue
 
         resource = resource_from_path(path)
-        for method in route.methods:
-            action = METHOD_ACTION.get(method)
+        for method, _ in methods.items():
+            action = METHOD_ACTION.get(method.upper())
             if action:
                 endpoints.append({
-                    "namespace": NAMESPACE,
+                    "namespace": namespace_from_path(path),
                     "resource": resource,
                     "action": action,
-                    "method": method,
+                    "method": method.upper(),
                     "path": path,
                 })
 
@@ -120,7 +134,7 @@ async def sync_permissions(db: AsyncSession, app) -> None:
             action=ep["action"],
             method=ep["method"],
             path=ep["path"],
-            protected=True,     # по умолчанию открыт (админ потом включит)
+            protected=True,     # по умолчанию ЗАКРЫТ — доступ только админу
             is_builtin=False,
         ))
         added += 1
