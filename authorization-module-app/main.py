@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 
 # Импортируем наши модули
 from config import settings
+from auth.middleware.permissions import PermissionsMiddleware
 from database import engine, Base, get_db, AsyncSessionLocal
 from auth import AuthModule                   # ← импорт модуля
 from auth.models import Base as AuthBase      # ← «тетрадь» таблиц модуля
@@ -38,7 +39,6 @@ logging.basicConfig(
 )
 
 
-
 # ═══════════════════════════════════════════════════════════════
 # СОЗДАЁМ ПРИЛОЖЕНИЕ
 # ═══════════════════════════════════════════════════════════════
@@ -48,6 +48,10 @@ fastapi_app = FastAPI(
     version="1.0.0",                                        # версия
 )
 
+fastapi_app.add_middleware(
+    PermissionsMiddleware,
+    session_factory=AsyncSessionLocal,
+)
 
 logger = logging.getLogger(__name__)
 
