@@ -244,3 +244,9 @@ class PermissionUpdate(ORMModel):
 class RolePermissions(ORMModel):
     """Список прав роли (и при получении, и при сохранении)."""
     permissions: list[str]   # ["auth.users.view", "auth.users.create", ...]
+
+
+class MeRead(UserRead):
+    """Профиль текущего пользователя + его права."""
+    permissions: list[str] = []   # ["auth.users.view", "auth.users.create"]
+

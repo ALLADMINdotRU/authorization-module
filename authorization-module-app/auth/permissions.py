@@ -15,7 +15,7 @@ import logging
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import Permission
+from .models import Permission, User
 from .constants import MODULE_NAME
 
 logger = logging.getLogger(__name__)
@@ -128,3 +128,19 @@ async def sync_permissions(db: AsyncSession, app) -> None:
     if added:
         await db.commit()
         logger.info("Добавлено эндпоинтов в permissions: %d", added)
+
+
+def get_user_permissions(user: User) -> list[str]:
+    """
+    Объединить права ВСЕХ ролей пользователя в отсортированный список.
+
+    Args:
+        user: пользователь (с загруженными ролями)
+
+    Returns:
+        list[str] — например ["auth.roles.view", "auth.users.view"]
+    """
+    perms = set()
+    for role in user.roles:
+        perms.update(role.permissions or [])
+    return sorted(perms)

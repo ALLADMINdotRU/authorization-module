@@ -11,7 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..deps import get_db
 from ..models import User
-from ..schemas import Token, UserRead
+from ..schemas import Token, UserRead, MeRead
+from .. import permissions
 from .. import security 
 from ..services import auth_service, refresh_service
 from ..middleware.rate_limit import limiter, get_login_limit
@@ -157,10 +158,8 @@ async def refresh(request: Request, response: Response, db: AsyncSession = Depen
 async def read_me(
     current_user: User = Depends(security.get_current_active_user),
 ):
-    """
-    Информация о текущем пользователе.
-
-    get_current_active_user достаёт пользователя по токену.
-    Токен приходит в заголовке Authorization: Bearer ...
-    """
-    return current_user
+    """Профиль текущего пользователя + его права."""
+    return MeRead(
+        **UserRead.model_validate(current_user).model_dump(),
+        permissions=permissions.get_user_permissions(current_user),
+    )
