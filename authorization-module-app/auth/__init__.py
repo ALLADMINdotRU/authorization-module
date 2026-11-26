@@ -82,7 +82,7 @@ class AuthModule:
 
         # Импортируем роутеры ПОСЛЕ настройки rate limiting
         # (декораторы @limiter.limit() в них должны видеть готовый limiter)
-        from .routers import auth, users, roles, ldap_servers, photos
+        from .routers import auth, users, roles, ldap_servers, photos, permissions
 
         # Подключаем роутеры модуля
         self.router.include_router(auth.router)
@@ -90,6 +90,7 @@ class AuthModule:
         self.router.include_router(roles.router)
         self.router.include_router(ldap_servers.router)
         self.router.include_router(photos.router)
+        self.router.include_router(permissions.router)
         
         self._initialized = True
 

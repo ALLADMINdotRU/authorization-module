@@ -19,7 +19,7 @@ from database import engine, Base, get_db, AsyncSessionLocal
 from auth import AuthModule                   # ← импорт модуля
 from auth.models import Base as AuthBase      # ← «тетрадь» таблиц модуля
 from auth.seed import seed_defaults           # ← импорт seed
-
+from auth.permissions import sync_permissions
 
 import logging
 import os
@@ -108,6 +108,9 @@ async def on_startup():
     # Открываем отдельную сессию для seed
     async with AsyncSessionLocal() as db:
         await seed_defaults(db)
+
+        # 3. Автопоиск эндпоинтов → таблица permissions
+        await sync_permissions(db, fastapi_app)
 
 
 # ═══════════════════════════════════════════════════════════════
