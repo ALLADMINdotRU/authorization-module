@@ -23,7 +23,7 @@ def utc_now():
 # ═══════════════════════════════════════════════════════════════
 # ИМПОРТЫ SQLAlchemy (современный синтаксис 2.0)
 # ═══════════════════════════════════════════════════════════════
-from sqlalchemy import String, Boolean, Integer, DateTime, Text, ForeignKey, Table, Column
+from sqlalchemy import String, Boolean, Integer, DateTime, Text, ForeignKey, Table, Column, JSON
 from sqlalchemy.orm import (
     DeclarativeBase,     # базовый класс для моделей
     Mapped,              # аннотация типа колонки
@@ -69,20 +69,14 @@ class Role(Base):
 
     __tablename__ = "roles"
 
-    # Mapped[int] → Integer, primary key
-    id: Mapped[int] = mapped_column(primary_key=True)
-
-    # Mapped[str] → String, НЕ может быть NULL (нет "| None")
-    name: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
-
-    # Mapped[str | None] → String, МОЖЕТ быть NULL
-    description: Mapped[str | None] = mapped_column(String(200))
-
-    # Обратная связь many-to-many (парная к User.roles)
-    users: Mapped[list["User"]] = relationship(
+    id: Mapped[int] = mapped_column(primary_key=True)                           # Mapped[int] → Integer, primary key
+    name: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)  # Mapped[str] → String, НЕ может быть NULL (нет "| None")
+    description: Mapped[str | None] = mapped_column(String(200))                # Mapped[str | None] → String, МОЖЕТ быть NULL
+    permissions: Mapped[list] = mapped_column(JSON, default=list)               # Права роли — список строк "users.view", "users.edit", ...
+    users: Mapped[list["User"]] = relationship(                                 # Обратная связь many-to-many (парная к User.roles)
         "User", 
-        secondary=user_roles,               # через связочную таблицу
-        back_populates="roles"              # обратная связь в User
+        secondary=user_roles,                                                   # через связочную таблицу
+        back_populates="roles"                                                  # обратная связь в User
     )
 
     def __repr__(self):
@@ -315,3 +309,45 @@ class RefreshToken(Base):
     revoked: Mapped[bool] = mapped_column(Boolean, default=False)                                   # Отозван ли токен (при logout / смене пароля / блокировке)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))                    # Когда отозван (если отозван)
     user: Mapped["User"] = relationship("User")                                                     # Связь с пользователем (не обязательна для логики, но удобно)
+
+
+# ═══════════════════════════════════════════════════════════════
+# МОДЕЛЬ: Permission (права ролей для эндпойнтов)
+# ═══════════════════════════════════════════════════════════════
+class Permission(Base):
+    """
+    Запись об эндпоинте приложения.
+
+    Заполняется АВТОМАТИЧЕСКИ (автопоиск app.routes). Админ решает,
+    защищать ли эндпоинт (protected), и выдаёт права ролям.
+
+    Полное имя права = f"{resource}.{action}" (например "users.edit").
+    """
+
+    __tablename__ = "permissions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    namespace: Mapped[str] = mapped_column(String(50), nullable=False)   # модуль: "auth"
+    resource: Mapped[str] = mapped_column(String(100), nullable=False)   # группа: users, roles
+    action: Mapped[str] = mapped_column(String(50), nullable=False)      # действие: view, create, edit, delete
+    method: Mapped[str] = mapped_column(String(10), nullable=False)      # GET, POST, PATCH, DELETE
+    path: Mapped[str] = mapped_column(String(200), nullable=False)       # /auth/admin/rest/users/{id}
+    protected: Mapped[bool] = mapped_column(Boolean, default=True)       # True = защищать (по умолчанию закрыто)
+    is_builtin: Mapped[bool] = mapped_column(Boolean, default=False)     # True = системный (нельзя редактировать)
+    description: Mapped[str | None] = mapped_column(String(200))         # пояснение (опционально)
+
+    def set_protected(self, value: bool) -> None:
+        """Переключить защиту (только меняет поле, НЕ коммитит)."""
+        self.protected = value
+
+    def set_permissions(self, permissions: list[str]) -> None:
+        """Заменить права роли (только меняет поле, НЕ коммитит)."""
+        self.permissions = permissions
+
+    @property
+    def name(self) -> str:
+        """Полное имя права: 'auth.users.edit'."""
+        return f"{self.namespace}.{self.resource}.{self.action}"
+
+    def __repr__(self):
+        return f"<Permission {self.name} ({self.method} {self.path})>"

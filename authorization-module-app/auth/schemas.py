@@ -217,3 +217,36 @@ class Token(BaseModel):
 class TokenData(BaseModel):
     """Данные, зашитые в JWT-токене."""
     username: str | None = None
+
+
+# ═══════════════════════════════════════════════════════════════
+# СХЕМЫ ПРАВ ДОСТУПА (RBAC)
+# ═══════════════════════════════════════════════════════════════
+
+class PermissionRead(ORMModel):
+    """Эндпоинт с флагом защиты — что возвращаем."""
+    id: int
+    namespace: str
+    resource: str
+    action: str
+    method: str
+    path: str
+    protected: bool
+    is_builtin: bool
+    name: str            # полное имя "auth.users.edit" (property модели)
+
+
+class PermissionUpdate(ORMModel):
+    """Что принимаем при переключении защиты."""
+    protected: bool
+
+
+class RolePermissions(ORMModel):
+    """Список прав роли (и при получении, и при сохранении)."""
+    permissions: list[str]   # ["auth.users.view", "auth.users.create", ...]
+
+
+class MeRead(UserRead):
+    """Профиль текущего пользователя + его права."""
+    permissions: list[str] = []   # ["auth.users.view", "auth.users.create"]
+

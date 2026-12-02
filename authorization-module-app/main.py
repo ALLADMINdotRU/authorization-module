@@ -14,11 +14,12 @@ from fastapi.responses import JSONResponse
 
 # Импортируем наши модули
 from config import settings
+from auth.middleware.permissions import PermissionsMiddleware
 from database import engine, Base, get_db, AsyncSessionLocal
 from auth import AuthModule                   # ← импорт модуля
 from auth.models import Base as AuthBase      # ← «тетрадь» таблиц модуля
 from auth.seed import seed_defaults           # ← импорт seed
-
+from auth.permissions import sync_permissions
 
 import logging
 import os
@@ -38,7 +39,6 @@ logging.basicConfig(
 )
 
 
-
 # ═══════════════════════════════════════════════════════════════
 # СОЗДАЁМ ПРИЛОЖЕНИЕ
 # ═══════════════════════════════════════════════════════════════
@@ -48,6 +48,10 @@ fastapi_app = FastAPI(
     version="1.0.0",                                        # версия
 )
 
+fastapi_app.add_middleware(
+    PermissionsMiddleware,
+    session_factory=AsyncSessionLocal,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +78,21 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
         content = {"detail": "Внутренняя ошибка сервера"}
 
     return JSONResponse(status_code=500, content=content)
+
+
+# ═══════════════════════════════════════════════════════════════
+# ИНИЦИАЛИЗАЦИЯ МОДУЛЯ
+# ═══════════════════════════════════════════════════════════════
+# Создаём экземпляр модуля и передаём ему всё нужное
+auth_module = AuthModule()
+auth_module.init_app(
+    app=fastapi_app,
+    settings=settings,
+    get_db=get_db,
+)
+
+# Подключаем роутер модуля к приложению
+fastapi_app.include_router(auth_module.router)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -105,20 +124,8 @@ async def on_startup():
     async with AsyncSessionLocal() as db:
         await seed_defaults(db)
 
-
-# ═══════════════════════════════════════════════════════════════
-# ИНИЦИАЛИЗАЦИЯ МОДУЛЯ
-# ═══════════════════════════════════════════════════════════════
-# Создаём экземпляр модуля и передаём ему всё нужное
-auth_module = AuthModule()
-auth_module.init_app(
-    app=fastapi_app,
-    settings=settings,
-    get_db=get_db,
-)
-
-# Подключаем роутер модуля к приложению
-fastapi_app.include_router(auth_module.router)
+        # 3. Автопоиск эндпоинтов → таблица permissions
+        await sync_permissions(db, fastapi_app)
 
 
 # ═══════════════════════════════════════════════════════════════
