@@ -39,21 +39,39 @@ EXCLUDED_PATHS = {
     f"/{MODULE_NAME}/logout",
 }
 
-def resource_from_path(path: str) -> str:
+
+def classify_path(path: str, method: str) -> tuple[str, str]:
     """
-    Извлечь ресурс из пути (последний не-динамический сегмент).
+    Определить (resource, action) из пути и метода.
+
+    Путь разбирается относительно фигурных скобок:
+    - до первой "{" — статическая часть, последний сегмент = resource;
+    - после первой "}" — суффикс, он и есть action (если есть);
+    - если суффикса нет — action берём из HTTP-метода.
 
     Args:
-        path: путь эндпоинта (например "/auth/admin/rest/users/{id}")
+        path: путь эндпоинта
+        method: HTTP-метод ("GET", "POST", ...)
 
     Returns:
-        str — имя ресурса ("users")
+        (resource, action)
     """
-    segments = [s for s in path.split("/") if s]
-    for seg in reversed(segments):
-        if not seg.startswith("{"):      # пропускаем динамические {param}
-            return seg
-    return "unknown"
+    # resource: всё до первой "{"
+    static_part = path.split("{", 1)[0]
+    static_segments = [s for s in static_part.split("/") if s]
+    resource = static_segments[-1] if static_segments else "unknown"
+
+    # action: суффикс после "}" или из метода
+    suffix = path.split("}", 1)[1] if "}" in path else ""
+    suffix_segments = [s for s in suffix.split("/") if s]
+
+    if suffix_segments:
+        action = suffix_segments[0]
+    else:
+        action = METHOD_ACTION.get(method.upper(), "view")
+
+    return resource, action
+
 
 
 def namespace_from_path(path: str) -> str:
@@ -90,18 +108,15 @@ def collect_endpoints(app) -> list[dict]:
         if path in EXCLUDED_PATHS or path.startswith("/docs"):
             continue
 
-        resource = resource_from_path(path)
         for method, _ in methods.items():
-            action = METHOD_ACTION.get(method.upper())
-            if action:
-                endpoints.append({
-                    "namespace": namespace_from_path(path),
-                    "resource": resource,
-                    "action": action,
-                    "method": method.upper(),
-                    "path": path,
-                })
-
+            resource, action = classify_path(path, method)
+            endpoints.append({
+                "namespace": namespace_from_path(path),
+                "resource": resource,
+                "action": action,
+                "method": method.upper(),
+                "path": path,
+            })
     return endpoints
 
 
