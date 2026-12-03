@@ -172,8 +172,18 @@ resource и action определяются разбором пути **отно
 Так суффиксные эндпоинты распознаются автоматически — без заранее
 заданного списка суффиксов (работает для любых модулей).
 
-Публичные эндпоинты (`/login`, `/refresh`, `/health`, `/docs`) — в БД
-с `is_builtin=true` и `protected=false`, их нельзя редактировать.
+### Исключённые эндпоинты (EXCLUDED_PATHS)
+
+Эндпоинты, которые **не попадают** в таблицу `permissions` (всегда доступны,
+не защищаются правами роли):
+
+- `/auth/login`, `/auth/refresh`, `/auth/logout` — вход / обновление / выход;
+- `/auth/me` — профиль текущего пользователя;
+- `/health`, `/` — проверка жизни;
+- `/docs`, `/openapi.json`, `/redoc` — Swagger (служебные).
+
+Эти эндпоинты задаются списком `EXCLUDED_PATHS` в `permissions.py` и
+отсеиваются при автопоиске — в БД они не попадают вовсе.
 
 ## Проверка доступа (middleware)
 
@@ -225,4 +235,76 @@ PATCH /auth/admin/rest/permissions/{id} — переключить protected (з
 GET  /auth/admin/rest/roles/{id}/permissions   — права роли
 PUT  /auth/admin/rest/roles/{id}/permissions   — сохранить права роли (чекбоксы)
 GET  /auth/me                            — профиль + permissions пользователя
+```
+
+### Форматы запросов/ответов
+
+#### Сохранить права роли
+
+```
+PUT /auth/admin/rest/roles/{id}/permissions
+```
+
+Тело:
+```json
+{ "permissions": ["auth.users.view", "auth.users.create"] }
+```
+
+Ответ:
+```json
+{ "permissions": ["auth.users.view", "auth.users.create"] }
+```
+
+#### Создать роль с правами
+
+```
+POST /auth/admin/rest/roles
+```
+
+Тело:
+```json
+{
+  "name": "operator",
+  "description": "Оператор",
+  "permissions": ["auth.users.view"]
+}
+```
+
+#### Редактировать роль (имя + права)
+
+```
+PATCH /auth/admin/rest/roles/{id}
+```
+
+Тело:
+```json
+{
+  "name": "operator",
+  "permissions": ["auth.users.view"]
+}
+```
+
+#### Переключить защиту эндпоинта
+
+```
+PATCH /auth/admin/rest/permissions/{id}
+```
+
+Тело:
+```json
+{ "protected": false }
+```
+
+#### Права пользователя
+
+```
+GET /auth/me
+```
+
+Ответ:
+```json
+{
+  "username": "ivanov",
+  "permissions": ["auth.users.view", "auth.users.create"]
+}
 ```
