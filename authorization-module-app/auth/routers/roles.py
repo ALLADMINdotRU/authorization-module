@@ -62,9 +62,19 @@ async def list_roles(
 @router.post("", response_model=RoleRead, status_code=status.HTTP_201_CREATED)
 async def create_role(data: RoleCreate, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
     """
-    Создать новую роль.
+    Создать новую роль (имя + описание + права в одном запросе).
     """
-    return await role_service.create_role(db, **data.model_dump())
+    # Права вытаскиваем отдельно — create_role их не принимает
+    permissions = data.permissions
+    payload = data.model_dump(exclude={"permissions"})
+
+    role = await role_service.create_role(db, **payload)
+
+    # Если передали права — выдаём их роли
+    if permissions:
+        await role_service.set_permissions(db, role, permissions)
+
+    return role
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -103,10 +113,17 @@ async def update_role(role_id: int, data: RoleUpdate, db: AsyncSession = Depends
     if not role:
         raise RoleNotFound(role_id)
 
-    return await role_service.update_role(
-        db, role, **data.model_dump(exclude_unset=True)
-    )
+    # Права — отдельно (update_role их не принимает)
+    permissions = data.permissions
+    payload = data.model_dump(exclude_unset=True, exclude={"permissions"})
 
+    role = await role_service.update_role(db, role, **payload)
+
+    # Если права переданы — заменяем их
+    if permissions is not None:
+        await role_service.set_permissions(db, role, permissions)
+
+    return role
 
 # ═══════════════════════════════════════════════════════════════
 # УДАЛЕНИЕ РОЛИ
