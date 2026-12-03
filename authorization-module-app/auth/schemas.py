@@ -43,9 +43,10 @@ class ORMModel(BaseModel):
 # ═══════════════════════════════════════════════════════════════
 
 class RoleCreate(ORMModel):
-    """Что принимаем при создании роли."""
+    """Что принимаем при создании роли (имя + описание + права)."""
     name: str
     description: str | None = None
+    permissions: list[str] = []   # права при создании (опционально, по умолчанию пусто)
 
 
 class RoleRead(ORMModel):
@@ -53,12 +54,14 @@ class RoleRead(ORMModel):
     id: int
     name: str
     description: str | None = None
+    permissions: list[str] = []   # права роли
 
 
 class RoleUpdate(ORMModel):
     """Что принимаем при обновлении роли (всё опционально)."""
     name: str | None = None
     description: str | None = None
+    permissions: list[str] | None = None   # если передан — заменить права целиком
 
 
 class PhotoRead(ORMModel):
