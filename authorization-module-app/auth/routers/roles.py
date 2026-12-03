@@ -149,7 +149,12 @@ async def delete_role(role_id: int, db: AsyncSession = Depends(get_db), _admin: 
 # ═══════════════════════════════════════════════════════════════
 @router.get("/{role_id}/permissions", response_model=RolePermissions)
 async def get_role_permissions(role_id: int, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required),):
-    """Получить текущие права роли."""
+    """
+    Получить список прав роли.
+
+    Право — строка вида "namespace.resource.action" (например "auth.users.view").
+    Одна строка покрывает все эндпоинты этого действия.
+    """
     role = await role_service.get_role_by_id(db, role_id)
     if not role:
         raise RoleNotFound(role_id)
@@ -159,7 +164,12 @@ async def get_role_permissions(role_id: int, db: AsyncSession = Depends(get_db),
 
 @router.put("/{role_id}/permissions", response_model=RolePermissions)
 async def update_role_permissions(role_id: int, data: RolePermissions, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required),):
-    """Сохранить права роли (список чекбоксов)."""
+    """
+    Сохранить права роли (список чекбоксов).
+
+    Принимает полный список прав (заменяет предыдущий целиком).
+    Тело: {"permissions": ["auth.users.view", "auth.users.create"]}
+    """
     role = await role_service.get_role_by_id(db, role_id)
     if not role:
         raise RoleNotFound(role_id)

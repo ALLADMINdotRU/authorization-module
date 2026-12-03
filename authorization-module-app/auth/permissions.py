@@ -37,6 +37,7 @@ EXCLUDED_PATHS = {
     f"/{MODULE_NAME}/login",
     f"/{MODULE_NAME}/refresh",
     f"/{MODULE_NAME}/logout",
+    f"/{MODULE_NAME}/me",
 }
 
 

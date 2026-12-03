@@ -12,6 +12,7 @@
 
 from datetime import datetime, timezone
 import bcrypt
+import sqlalchemy as sa
 
 # ═══════════════════════════════════════════════════════════════
 # helper для чистоты кода
@@ -72,7 +73,7 @@ class Role(Base):
     id: Mapped[int] = mapped_column(primary_key=True)                           # Mapped[int] → Integer, primary key
     name: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)  # Mapped[str] → String, НЕ может быть NULL (нет "| None")
     description: Mapped[str | None] = mapped_column(String(200))                # Mapped[str | None] → String, МОЖЕТ быть NULL
-    permissions: Mapped[list] = mapped_column(JSON, default=list)               # Права роли — список строк "users.view", "users.edit", ...
+    permissions: Mapped[list] = mapped_column(JSON, default=list, server_default=sa.text("'[]'::json"))               # Права роли — список строк "users.view", "users.edit", ...
     users: Mapped[list["User"]] = relationship(                                 # Обратная связь many-to-many (парная к User.roles)
         "User", 
         secondary=user_roles,                                                   # через связочную таблицу
