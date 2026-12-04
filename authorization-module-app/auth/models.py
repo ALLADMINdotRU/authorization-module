@@ -80,6 +80,10 @@ class Role(Base):
         back_populates="roles"                                                  # обратная связь в User
     )
 
+    def set_permissions(self, permissions: list[str]) -> None:
+        """Заменяет список прав роли (только меняет поле, НЕ коммитит)."""
+        self.permissions = permissions
+
     def __repr__(self):
         return f"<Role {self.name}>"
 
@@ -322,7 +326,7 @@ class Permission(Base):
     Заполняется АВТОМАТИЧЕСКИ (автопоиск app.routes). Админ решает,
     защищать ли эндпоинт (protected), и выдаёт права ролям.
 
-    Полное имя права = f"{resource}.{action}" (например "users.edit").
+    Полное имя права = f"{resource}.{action}" (например "auth.users.edit").
     """
 
     __tablename__ = "permissions"
@@ -340,10 +344,6 @@ class Permission(Base):
     def set_protected(self, value: bool) -> None:
         """Переключить защиту (только меняет поле, НЕ коммитит)."""
         self.protected = value
-
-    def set_permissions(self, permissions: list[str]) -> None:
-        """Заменить права роли (только меняет поле, НЕ коммитит)."""
-        self.permissions = permissions
 
     @property
     def name(self) -> str:
