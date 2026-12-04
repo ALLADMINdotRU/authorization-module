@@ -121,6 +121,17 @@ export default {
     nameRequired: "Enter name",
     saveError: "Failed to save role",
   },
+  permissions: {
+    empty: "No permissions found.",
+    loadError: "Could not load permissions.",
+    roleTitle: "Role permissions",
+    groupColumn: "Group / permission",
+    selectedColumn: "Selected",
+    expandGroup: "Expand {{group}}",
+    collapseGroup: "Collapse {{group}}",
+    selectAllInGroup: "Select all permissions for {{group}}",
+    adminHasAll: "The administrator role has all permissions.",
+  },
   ldapServers: {
     title: "LDAP servers",
     createTitle: "Create LDAP server",
