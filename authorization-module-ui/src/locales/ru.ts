@@ -121,6 +121,17 @@ export default {
     nameRequired: "Введите имя",
     saveError: "Не удалось сохранить роль",
   },
+  permissions: {
+    empty: "Права не найдены.",
+    loadError: "Не удалось загрузить права.",
+    roleTitle: "Права роли",
+    groupColumn: "Группа / право",
+    selectedColumn: "Выбрано",
+    expandGroup: "Развернуть группу {{group}}",
+    collapseGroup: "Свернуть группу {{group}}",
+    selectAllInGroup: "Выбрать все права группы {{group}}",
+    adminHasAll: "Роль администратора имеет все права.",
+  },
   ldapServers: {
     title: "LDAP-серверы",
     createTitle: "Создание LDAP-сервера",

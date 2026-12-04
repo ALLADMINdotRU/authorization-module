@@ -37,7 +37,8 @@ export const roleApi = baseApi.injectEndpoints({
         method: "PATCH",
         body: data,
       }),
-      invalidatesTags: (_result, error) => (error ? [] : [rolesListTag]),
+      invalidatesTags: (_result, error) =>
+        error ? [] : [rolesListTag, "Profile"],
     }),
     deleteRole: build.mutation<undefined, number>({
       query: id => ({

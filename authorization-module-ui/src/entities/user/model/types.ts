@@ -15,6 +15,8 @@ export type UserProfile = {
   auth_method: string
   created_at: string
   photo_updated_at?: string | null
+  permissions?: string[]
+  is_admin?: boolean
 }
 
 export type User = UserProfile & {
@@ -42,7 +44,7 @@ export type UserUpdate = Partial<UserCreate>
 
 export type UserSortField = Exclude<
   keyof User,
-  "deleted_by" | "photo_updated_at"
+  "deleted_by" | "photo_updated_at" | "permissions" | "is_admin"
 >
 
 export type ListUsersArgs = Partial<ListSort<UserSortField>> & {
