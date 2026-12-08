@@ -1,5 +1,7 @@
 # Права доступа (RBAC на основе эндпоинтов)
 
+> Версия: 1.1 · Дата: 12.08.2026
+
 ## Суть
 
 Гибкое управление доступом: вместо фиксированной роли `admin` —
@@ -18,14 +20,14 @@
 1. `init_app` — модуль подключает свои роутеры и настройки.
 2. `on_startup` выполняет:
    - `create_all` — создаёт таблицы (если их нет);
-   - `seed` — роли `admin`/`user` и админ;
+   - `seed` — роли `admin`/`user` и пользователь `admin` (пароль `admin`);
    - `sync_permissions` — автопоиск: собирает все эндпоинты из
      `app.openapi()` и кладёт их в таблицу `permissions`
      (каждый с `protected=true` — по умолчанию закрыт).
 
 ### При запросе к эндпоинту
 
-Каждый запрос проходит через `PermissionsMiddleware`:
+Каждый запрос проходит через `PermissionsMiddleware` (`auth/middleware/permissions.py`, подключается в `main.py` через `add_middleware(...)`):
 
 ```
 запрос (method, path)
@@ -199,6 +201,31 @@ resource и action определяются разбором пути **отно
 
 Роль `admin` автоматически имеет все права (hardcode, не через таблицу).
 
+### Проверка по роли/праву через зависимости (Depends)
+
+Помимо middleware есть точечная проверка — зависимости в `auth/security.py`,
+объявленные прямо в сигнатуре эндпоинта:
+
+```python
+@router.get("/operator-panel")
+async def panel(user: User = Depends(require_role("operator"))):
+    ...
+```
+
+| Зависимость | Что проверяет | Пример |
+|-------------|---------------|--------|
+| `admin_required` | только роль `admin` | `Depends(admin_required)` |
+| `require_role("operator")` | конкретная роль | `Depends(require_role("operator"))` |
+| `require_any_role("a", "b")` | хотя бы одна из ролей | `Depends(require_any_role("admin", "operator"))` |
+| `require_permission("auth.users.view")` | конкретное право (admin bypass) | `Depends(require_permission("auth.users.view"))` |
+
+Разница с middleware:
+
+- middleware проверяет **по правам** из таблицы `permissions`, настраивается
+  админом без передеплоя;
+- `Depends` проверяет **по роли** (или праву), жёстко задано в коде, и может
+  **вернуть пользователя** в роут (для логики вроде `admin.id`).
+
 ## Права пользователя
 
 Фронт получает права текущего пользователя через `/auth/me`
@@ -214,6 +241,29 @@ resource и action определяются разбором пути **отно
 Фронт по этому списку скрывает кнопки/пункты меню. Реальную защиту
 делает middleware на бэке (фронт — только для удобства).
 
+## Назначение ролей пользователю
+
+Роль на пользователя навешивается через связочную таблицу `user_roles`
+(many-to-many: у пользователя несколько ролей, у роли — несколько
+пользователей). Эндпоинты:
+
+| Метод | URL | Назначение |
+|-------|-----|------------|
+| `GET` | `/auth/admin/rest/users/{user_id}/roles` | роли пользователя |
+| `PUT` | `/auth/admin/rest/users/{user_id}/roles` | назначить роли (замена набора) |
+
+`PUT` принимает **полный** список id ролей и делает его текущим:
+
+```json
+{ "role_ids": [2, 4] }
+```
+
+Ответ — `{"roles": [ { "id": 2, "name": "operator", ... }, ... ]}`.
+
+Сервисная функция — `user_service.set_user_roles(db, user, role_ids)`.
+Метод `User.has_permission(name)` проверяет право через объединение
+`permissions` всех ролей пользователя.
+
 ## Принятые решения
 
 | Вопрос | Решение |
@@ -221,7 +271,7 @@ resource и action определяются разбором пути **отно
 | Список эндпоинтов | автопоиск из `app.openapi()` + конвенция `namespace.ресурс.действие` |
 | Хранение эндпоинтов | таблица `permissions` с флагом `protected` |
 | Права роли | JSON-поле `Role.permissions` (список строк) |
-| Проверка доступа | middleware |
+| Проверка доступа | middleware (по правам) + Depends (require_role/require_permission) |
 | «Открыт» | доступен любому авторизованному |
 | admin | все права автоматически |
 | Публичные эндпоинты | `is_builtin=true`, нельзя редактировать |
@@ -235,6 +285,8 @@ PATCH /auth/admin/rest/permissions/{id} — переключить protected (з
 GET  /auth/admin/rest/roles/{id}/permissions   — права роли
 PUT  /auth/admin/rest/roles/{id}/permissions   — сохранить права роли (чекбоксы)
 GET  /auth/me                            — профиль + permissions пользователя
+GET  /auth/admin/rest/users/{user_id}/roles  — роли пользователя
+PUT  /auth/admin/rest/users/{user_id}/roles  — назначить роли (замена набора)
 ```
 
 ### Форматы запросов/ответов
