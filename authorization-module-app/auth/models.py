@@ -178,6 +178,17 @@ class User(Base):
         """Является ли администратором?"""
         return self.has_role("admin")
 
+    def has_permission(self, permission_name: str) -> bool:
+        """Есть ли у пользователя право permission_name (через любую из ролей)?
+
+        Право — строка вида "auth.users.view". Проверяем, что оно входит
+        в список permissions хотя бы одной роли пользователя.
+        """
+        return any(
+            permission_name in (role.permissions or [])
+            for role in self.roles
+        )
+
     # ── Мягкое удаление ──
     def soft_delete(self, deleted_by_user_id: int):
         """Пометить удалённым."""

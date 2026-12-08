@@ -182,3 +182,73 @@ async def admin_required(
         logger.warning("Пользователь '%s' без прав admin попытался получить доступ", current_user.username,)
         raise Forbidden()
     return current_user
+
+
+# ═══════════════════════════════════════════════════════════════
+# ПРОВЕРКА ПО РОЛИ / ПРАВУ (фабрики зависимостей)
+# ═══════════════════════════════════════════════════════════════
+
+def require_role(role_name: str):
+    """
+    Пропускает только пользователей с указанной ролью.
+
+    Использование в роутере:
+
+        @router.get("/operator-panel")
+        async def panel(user: User = Depends(require_role("operator"))):
+            ...
+
+    Возвращает замыкание (dependency), потому что имя роли — параметр,
+    который задаётся на этапе объявления эндпоинта, а не в рантайме.
+    """
+    async def dependency(current_user: User = Depends(get_current_active_user)) -> User:
+        if not current_user.has_role(role_name):
+            logger.warning(
+                "Пользователь '%s' без роли '%s' попытался получить доступ",
+                current_user.username, role_name,
+            )
+            raise Forbidden(f"Недостаточно прав (требуется роль {role_name})")
+        return current_user
+
+    return dependency
+
+
+def require_any_role(*role_names: str):
+    """
+    Пропускает пользователя, у которого есть ХОТЯ БЫ одна из ролей.
+
+        Depends(require_any_role("admin", "operator"))
+    """
+    async def dependency(current_user: User = Depends(get_current_active_user)) -> User:
+        if not any(current_user.has_role(r) for r in role_names):
+            logger.warning(
+                "Пользователь '%s' без нужной роли попытался получить доступ",
+                current_user.username,
+            )
+            raise Forbidden(
+                f"Недостаточно прав (требуется одна из ролей: {', '.join(role_names)})"
+            )
+        return current_user
+
+    return dependency
+
+
+def require_permission(permission: str):
+    """
+    Пропускает админа или пользователя с конкретным правом.
+
+    Право — строка вида "auth.users.view" (см. permissions.py).
+    Админ проходит всегда, остальные — только если роль содержит право.
+
+        Depends(require_permission("auth.users.view"))
+    """
+    async def dependency(current_user: User = Depends(get_current_active_user)) -> User:
+        if not current_user.is_admin() and not current_user.has_permission(permission):
+            logger.warning(
+                "Пользователь '%s' без права '%s' попытался получить доступ",
+                current_user.username, permission,
+            )
+            raise Forbidden(f"Недостаточно прав (требуется право {permission})")
+        return current_user
+
+    return dependency

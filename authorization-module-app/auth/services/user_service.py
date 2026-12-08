@@ -9,9 +9,10 @@ import logging
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError                                       # для перехвата дубликатов логов
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
-from ..models import User
-from ..exceptions import UserAlreadyExists
+from ..models import User, Role
+from ..exceptions import UserAlreadyExists, RoleNotFound
 
 logger = logging.getLogger(__name__)                                            # логгер этого модуля ("auth.services.user_service")
 
@@ -70,8 +71,8 @@ async def get_all_users(
 
 
 async def get_user_by_id(db: AsyncSession, user_id: int) -> User | None:
-    """Найти пользователя по ID."""
-    return await db.get(User, user_id)
+    """Найти пользователя по ID (с подгруженными ролями)."""
+    return await db.get(User, user_id, options=[selectinload(User.roles)])
 
 
 async def get_user_by_username(db: AsyncSession, username: str) -> User | None:
@@ -186,3 +187,43 @@ async def restore_user(db: AsyncSession, user: User) -> User:
 
     logger.info("Пользователь '%s' (id=%s) восстановлен", user.username, user.id)
     return user
+
+
+# ═══════════════════════════════════════════════════════════════
+# НАЗНАЧЕНИЕ РОЛЕЙ ПОЛЬЗОВАТЕЛЮ
+# ═══════════════════════════════════════════════════════════════
+async def set_user_roles(db: AsyncSession, user: User, role_ids: list[int]) -> User:
+    """
+    Заменить роли пользователя списком role_ids (полностью).
+
+    Старый набор ролей полностью сбрасывается и заменяется новым.
+    Используется при «назначении ролей» в админке (мультиселект/чекбоксы):
+    фронт присылает итоговый список id — сервер делает его текущим.
+
+    Args:
+        db: асинхронная сессия БД
+        user: пользователь, чьи роли меняем (роли должны быть уже загружены)
+        role_ids: список id ролей, которые назначить (например [2, 4])
+
+    Raises:
+        RoleNotFound: если хотя бы один role_id не существует в БД
+
+    Returns:
+        User — пользователь с уже обновлённым списком ролей (перечитан из БД)
+    """
+    result = await db.execute(select(Role).where(Role.id.in_(role_ids)))    # Выбираем роли по переданным списку id ролей. Т.е. идет проверка существуют ли они (роли) или нет
+    roles = list(result.scalars().all())
+
+    # Проверяем, что ВСЕ запрошенные id существуют
+    found_ids = {r.id for r in roles}
+    missing = sorted(set(role_ids) - found_ids)
+    if missing:
+        raise RoleNotFound(missing[0])
+
+    # 3. Привязываем эти роли к пользователю
+    user.roles = roles          # заменяем связь целиком
+    await db.commit()
+
+    # Перечитываем с ролями — иначе после commit связь может быть не загружена
+    logger.info("Роли пользователя '%s' (id=%s) обновлены: %s", user.username, user.id, role_ids)
+    return await get_user_by_id(db, user.id)

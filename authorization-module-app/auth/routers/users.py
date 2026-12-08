@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..deps import get_db
 from ..models import User
-from ..schemas import UserCreate, UserRead, UserAdminRead, UserUpdate, Page, PhotoRead
+from ..schemas import UserCreate, UserRead, UserAdminRead, UserUpdate, Page, PhotoRead, UserRolesUpdate, UserRolesRead
 from ..security import admin_required
 from ..services import user_service, photo_service
 from ..exceptions import UserNotFound, UserNotDeleted, InvalidPhoto
@@ -165,3 +165,63 @@ async def delete_photo(
 
     await photo_service.delete_photo(db, user)
     return None   # 204 No Content
+
+
+# ═══════════════════════════════════════════════════════════════
+# РОЛИ ПОЛЬЗОВАТЕЛЯ (назначение ролей)
+# ═══════════════════════════════════════════════════════════════
+@router.get("/{user_id}/roles", response_model=UserRolesRead)
+async def get_user_roles(
+    user_id: int,
+    db: AsyncSession = Depends(get_db),
+    _admin: User = Depends(admin_required),
+):
+    """
+    Получить список ролей пользователя.
+
+    Args:
+        user_id: id пользователя, чьи роли смотрим
+        db: асинхронная сессия БД
+        _admin: доступ только для администраторов
+
+    Returns:
+        UserRolesRead — список ролей пользователя
+    """
+    user = await user_service.get_user_by_id(db, user_id)
+    if not user:
+        raise UserNotFound(user_id)
+    return UserRolesRead(roles=user.roles)
+
+
+@router.put("/{user_id}/roles", response_model=UserRolesRead)
+async def assign_roles(
+    user_id: int,
+    data: UserRolesUpdate,
+    db: AsyncSession = Depends(get_db),
+    _admin: User = Depends(admin_required),
+):
+    """
+    Назначить роли пользователю (полная замена набора).
+
+    Принимает итоговый список id ролей и делает его текущим набором
+    ролей пользователя: старые роли сбрасываются, назначаются переданные.
+
+    Args:
+        user_id: id пользователя, которому назначаем роли
+        data: тело запроса с полем role_ids (например {"role_ids": [2, 4]})
+        db: асинхронная сессия БД
+        _admin: доступ только для администраторов
+
+    Raises:
+        UserNotFound: если пользователь не найден
+        RoleNotFound: если какой-то role_id не существует (из сервиса)
+
+    Returns:
+        UserRolesRead — обновлённый список ролей пользователя
+    """
+    user = await user_service.get_user_by_id(db, user_id)
+    if not user:
+        raise UserNotFound(user_id)
+
+    user = await user_service.set_user_roles(db, user, data.role_ids)
+    return UserRolesRead(roles=user.roles)

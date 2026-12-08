@@ -111,10 +111,10 @@ class Unauthorized(AuthError):
 
         
 class Forbidden(AuthError):
-    """Недостаточно прав (не админ)."""
-    def __init__(self):
+    """Недостаточно прав."""
+    def __init__(self, detail: str = "Недостаточно прав (требуется роль admin)"):
         super().__init__(
-            detail="Недостаточно прав (требуется роль admin)",
+            detail=detail,
             status_code=403,
             code="forbidden",
         )
