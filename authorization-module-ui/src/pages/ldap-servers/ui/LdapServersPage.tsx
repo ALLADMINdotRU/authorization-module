@@ -37,7 +37,11 @@ import type {
   LdapServer,
   LdapServerSortField,
 } from "../../../entities/ldap-server"
-import { getApiErrorDetail } from "../../../shared/api/baseApi"
+import {
+  getApiErrorDetail,
+  isForbiddenError,
+} from "../../../shared/api/baseApi"
+import { AccessDenied } from "../../../shared/ui/access-denied"
 import { showNotification } from "../../../shared/notifications"
 import {
   ListProgress,
@@ -207,6 +211,10 @@ export const LdapServersPage = () => {
         severity: success ? "success" : "error",
       }),
     )
+  }
+
+  if (isForbiddenError(error)) {
+    return <AccessDenied />
   }
 
   return (

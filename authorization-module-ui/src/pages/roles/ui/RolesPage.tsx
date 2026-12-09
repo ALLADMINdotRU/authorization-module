@@ -30,7 +30,11 @@ import {
   useListRolesQuery,
 } from "../../../entities/role"
 import type { Role, RoleSortField } from "../../../entities/role"
-import { getApiErrorDetail } from "../../../shared/api/baseApi"
+import {
+  getApiErrorDetail,
+  isForbiddenError,
+} from "../../../shared/api/baseApi"
+import { AccessDenied } from "../../../shared/ui/access-denied"
 import {
   ListProgress,
   ListSortControls,
@@ -132,6 +136,10 @@ export const RolesPage = () => {
     } catch {
       setDeleteError(true)
     }
+  }
+
+  if (isForbiddenError(error)) {
+    return <AccessDenied />
   }
 
   return (

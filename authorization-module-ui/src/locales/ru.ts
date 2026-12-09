@@ -3,6 +3,7 @@ export default {
     back: "Назад",
     create: "Создать",
     save: "Сохранить",
+    saveError: "Не удалось сохранить",
     edit: "Редактировать",
     delete: "Удалить",
     restore: "Восстановить",
@@ -105,7 +106,6 @@ export default {
     authMethod: "Метод авторизации",
     passwordFromAd: "Пароль берётся из AD",
     passwordKeepEmpty: "Оставьте пустым, чтобы не менять пароль",
-    saveError: "Не удалось сохранить пользователя",
   },
   roles: {
     title: "Роли",
@@ -121,7 +121,6 @@ export default {
   },
   roleForm: {
     nameRequired: "Введите имя",
-    saveError: "Не удалось сохранить роль",
   },
   permissions: {
     empty: "Права не найдены.",
@@ -178,6 +177,5 @@ export default {
     portInvalid: "Порт должен быть от 1 до 65535",
     priorityInvalid: "Приоритет не меньше 1",
     passwordKeepEmpty: "Оставьте пустым, чтобы не менять пароль",
-    saveError: "Не удалось сохранить LDAP-сервер",
   },
 }

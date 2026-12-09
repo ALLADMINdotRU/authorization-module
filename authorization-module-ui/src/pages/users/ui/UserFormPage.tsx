@@ -25,6 +25,8 @@ import {
   useUploadUserPhotoMutation,
 } from "../../../entities/user"
 import type { UserCreate } from "../../../entities/user"
+import { isForbiddenError } from "../../../shared/api/baseApi"
+import { SaveErrorAlert } from "../../../shared/ui/save-error-alert"
 import { UserPhotoField } from "./UserPhotoField"
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -84,9 +86,7 @@ const UserForm = ({ id }: { id?: string }) => {
   const [updateUser] = useUpdateUserMutation()
   const [uploadPhoto] = useUploadUserPhotoMutation()
   const [photo, setPhoto] = useState<Blob>()
-  const [submitError, setSubmitError] = useState<
-    "userForm.saveError" | "userPhoto.uploadError"
-  >()
+  const [submitError, setSubmitError] = useState<"save" | "photo">()
   const savedUser = useRef<{ id: number; data: UserCreate }>(undefined)
 
   const schema = useMemo(() => buildUserFormSchema(t), [t])
@@ -126,7 +126,6 @@ const UserForm = ({ id }: { id?: string }) => {
   }, [user, reset])
 
   const onSubmit = async (values: UserFormValues) => {
-    setSubmitError(undefined)
     const data: UserCreate = {
       username: values.username.trim(),
       password: toNullable(values.password),
@@ -152,7 +151,7 @@ const UserForm = ({ id }: { id?: string }) => {
       }
       savedUser.current = { id: savedId, data }
     } catch {
-      setSubmitError("userForm.saveError")
+      setSubmitError("save")
       return
     }
 
@@ -163,7 +162,7 @@ const UserForm = ({ id }: { id?: string }) => {
       try {
         await uploadPhoto({ id: savedId, photo }).unwrap()
       } catch {
-        setSubmitError("userPhoto.uploadError")
+        setSubmitError("photo")
         return
       }
     }
@@ -187,8 +186,7 @@ const UserForm = ({ id }: { id?: string }) => {
   }
 
   if (access.isError || !access.currentData) {
-    const error = access.error
-    const forbidden = error && "status" in error && error.status === 403
+    const forbidden = isForbiddenError(access.error)
 
     return (
       <Box sx={{ p: 2 }}>
@@ -203,7 +201,7 @@ const UserForm = ({ id }: { id?: string }) => {
   }
 
   return (
-    <Box sx={{ p: 2 }}>
+    <Box sx={{ p: 2, pt: { xs: 1, sm: 3 } }}>
       <Box
         component="form"
         onSubmit={handleFormSubmit}
@@ -293,12 +291,6 @@ const UserForm = ({ id }: { id?: string }) => {
           )}
         />
 
-        {submitError && (
-          <Alert severity="error" sx={{ gridColumn: "1 / -1" }}>
-            {t(submitError)}
-          </Alert>
-        )}
-
         <Box sx={{ display: "flex", gap: 2, gridColumn: "1 / -1" }}>
           <Button type="submit" variant="contained" disabled={isSubmitting}>
             {t("common.save")}
@@ -312,6 +304,11 @@ const UserForm = ({ id }: { id?: string }) => {
             {t("common.back")}
           </Button>
         </Box>
+        {submitError && (
+          <SaveErrorAlert>
+            {submitError === "photo" ? t("userPhoto.uploadError") : undefined}
+          </SaveErrorAlert>
+        )}
       </Box>
     </Box>
   )

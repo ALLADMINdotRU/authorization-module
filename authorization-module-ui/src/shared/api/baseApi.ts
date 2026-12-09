@@ -31,6 +31,12 @@ export const getApiErrorDetail = (data: unknown): string | undefined => {
   return undefined
 }
 
+export const isForbiddenError = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "status" in error &&
+  error.status === 403
+
 type QueryOptions = {
   // Validation errors can be displayed inline; permission errors always notify.
   skipErrorNotification?: boolean
@@ -154,7 +160,7 @@ const baseQueryWithReauth: BaseQueryFn<
 
   if (api.signal.aborted) return result
 
-  if (result.error?.status === 403) {
+  if (isForbiddenError(result.error)) {
     api.dispatch(
       showNotification({
         message: i18n.t("common.insufficientPermissions"),

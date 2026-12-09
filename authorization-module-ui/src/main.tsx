@@ -8,6 +8,7 @@ import { router } from "./app/router"
 import { store } from "./app/store"
 import { appTheme } from "./app/theme"
 import { NotificationSnackbar } from "./shared/notifications"
+import { PageHeaderProvider } from "./shared/ui/page-header"
 import "./main.css"
 const container = document.getElementById("root")
 
@@ -19,8 +20,10 @@ if (container) {
       <ThemeProvider theme={appTheme} defaultMode="light" noSsr>
         <CssBaseline />
         <Provider store={store}>
-          <RouterProvider router={router} />
-          <NotificationSnackbar />
+          <PageHeaderProvider>
+            <RouterProvider router={router} />
+            <NotificationSnackbar />
+          </PageHeaderProvider>
         </Provider>
       </ThemeProvider>
     </StrictMode>,

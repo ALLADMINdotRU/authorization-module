@@ -1,11 +1,12 @@
 import { createTheme, ThemeProvider } from "@mui/material"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { Provider } from "react-redux"
-import { MemoryRouter } from "react-router-dom"
+import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { LdapServersPage } from "../pages/ldap-servers"
+import { LdapServersPage, LdapUsersPage } from "../pages/ldap-servers"
 import { RolesPage } from "../pages/roles"
 import { UsersPage } from "../pages/users"
+import { NotificationSnackbar } from "../shared/notifications/ui/NotificationSnackbar"
 import i18n from "./i18n"
 import { makeStore } from "./store"
 
@@ -28,6 +29,7 @@ const renderList = (
   page: React.ReactElement,
   response: Response,
   isMobile: boolean,
+  initialEntry = "/",
 ) => {
   vi.stubGlobal("matchMedia", () => ({
     matches: isMobile,
@@ -40,7 +42,8 @@ const renderList = (
   render(
     <Provider store={makeStore()}>
       <ThemeProvider theme={theme}>
-        <MemoryRouter>{page}</MemoryRouter>
+        <MemoryRouter initialEntries={[initialEntry]}>{page}</MemoryRouter>
+        <NotificationSnackbar />
       </ThemeProvider>
     </Provider>,
   )
@@ -77,7 +80,14 @@ describe.each([
         screen.queryByRole("link", { name: "Create" }),
       ).not.toBeInTheDocument()
 
-      expect(await screen.findByText(detail)).toBeInTheDocument()
+      expect(
+        await screen.findByRole("img", { name: "Insufficient permissions" }),
+      ).toBeInTheDocument()
+      expect(screen.queryByText(detail)).not.toBeInTheDocument()
+      expect(screen.getAllByRole("alert")).toHaveLength(1)
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Insufficient permissions",
+      )
       expect(screen.queryByRole("progressbar")).not.toBeInTheDocument()
       expect(
         screen.queryByText(`Failed to load ${name}`),
@@ -105,8 +115,46 @@ describe.each([
       expect(await screen.findByRole(listControl)).toBeInTheDocument()
       expect(screen.getByRole("link", { name: "Create" })).toBeInTheDocument()
     })
+
+    it("keeps the error details for failures other than 403", async () => {
+      const detail = "Service unavailable"
+      renderList(<Page />, Response.json({ detail }, { status: 503 }), isMobile)
+
+      expect(await screen.findByText(detail)).toBeInTheDocument()
+      expect(
+        screen.queryByRole("img", { name: "Insufficient permissions" }),
+      ).not.toBeInTheDocument()
+    })
   })
 })
+
+it.each([false, true])(
+  "shows the 403 placeholder for domain users with one notification (mobile: %s)",
+  async isMobile => {
+    const detail = "Forbidden"
+    renderList(
+      <Routes>
+        <Route path="/ldap-servers/:id/users" element={<LdapUsersPage />} />
+      </Routes>,
+      Response.json({ detail }, { status: 403 }),
+      isMobile,
+      "/ldap-servers/1/users",
+    )
+
+    expect(
+      await screen.findByRole("img", { name: "Insufficient permissions" }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(detail)).not.toBeInTheDocument()
+    expect(screen.getAllByRole("alert")).toHaveLength(1)
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Insufficient permissions",
+    )
+    expect(screen.queryByRole("table")).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "Add" }),
+    ).not.toBeInTheDocument()
+  },
+)
 
 it("shows progress when sorting a loaded list", async () => {
   const firstPage = {

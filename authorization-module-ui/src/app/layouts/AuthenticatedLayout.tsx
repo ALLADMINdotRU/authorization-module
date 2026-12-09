@@ -144,6 +144,8 @@ export const AuthenticatedLayout = () => {
         )}
         <Box
           sx={{
+            display: "flex",
+            flexDirection: "column",
             flex: 1,
             minWidth: 0,
             maxWidth: isFullWidth ? "none" : 1600,

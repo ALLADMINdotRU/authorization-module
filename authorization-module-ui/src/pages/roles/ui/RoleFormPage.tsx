@@ -24,6 +24,7 @@ import {
 import type { Role, RoleCreate } from "../../../entities/role"
 import { getApiErrorDetail } from "../../../shared/api/baseApi"
 import { ListProgress } from "../../../shared/ui/list-sort"
+import { SaveErrorAlert } from "../../../shared/ui/save-error-alert"
 import { RolePermissionsEditor } from "./RolePermissionsEditor"
 
 const buildRoleSchema = (t: TFunction) =>
@@ -70,7 +71,6 @@ const RoleForm = ({ role }: { role?: Role }) => {
   const onSubmit = async (values: RoleFormValues) => {
     if (!canSubmit) return
 
-    setSubmitError(false)
     const data: RoleCreate = {
       name: values.name.trim(),
       description: toNullable(values.description),
@@ -159,12 +159,6 @@ const RoleForm = ({ role }: { role?: Role }) => {
           )}
         </Box>
 
-        {submitError && (
-          <Typography color="error" sx={{ gridColumn: "1 / -1" }}>
-            {t("roleForm.saveError")}
-          </Typography>
-        )}
-
         <Box sx={{ display: "flex", gap: 2, gridColumn: "1 / -1" }}>
           <Button type="submit" variant="contained" disabled={!canSubmit}>
             {t("common.save")}
@@ -173,6 +167,7 @@ const RoleForm = ({ role }: { role?: Role }) => {
             {t("common.back")}
           </Button>
         </Box>
+        {submitError && <SaveErrorAlert />}
       </Box>
     </Box>
   )
