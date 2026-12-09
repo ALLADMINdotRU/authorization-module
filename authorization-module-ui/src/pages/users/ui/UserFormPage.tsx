@@ -215,6 +215,11 @@ const UserForm = ({ id }: { id?: string }) => {
           mx: "auto",
         }}
       >
+        {!isEdit && (
+          <Alert severity="info" sx={{ gridColumn: "1 / -1" }}>
+            {t("userForm.defaultRoleHint")}
+          </Alert>
+        )}
         <UserPhotoField
           photo={photo}
           savedPhotoUrl={user && getUserPhotoUrl(user)}

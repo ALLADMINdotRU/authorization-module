@@ -7,7 +7,6 @@ export type Permission = {
   action: string
   method: string
   path: string
-  protected: boolean
   is_builtin: boolean
   name: string
 }

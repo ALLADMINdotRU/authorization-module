@@ -6,6 +6,7 @@ import type {
   FetchBaseQueryError,
 } from "@reduxjs/toolkit/query"
 import type { RootState } from "../../app/store"
+import i18n from "../../app/i18n"
 import { clearUser, selectUser } from "../../features/auth/model/authSlice"
 import { showNotification } from "../notifications"
 
@@ -31,6 +32,7 @@ export const getApiErrorDetail = (data: unknown): string | undefined => {
 }
 
 type QueryOptions = {
+  // Validation errors can be displayed inline; permission errors always notify.
   skipErrorNotification?: boolean
   changesSession?: boolean
 }
@@ -152,7 +154,17 @@ const baseQueryWithReauth: BaseQueryFn<
 
   if (api.signal.aborted) return result
 
-  if (result.error?.status === 400 && !extraOptions.skipErrorNotification) {
+  if (result.error?.status === 403) {
+    api.dispatch(
+      showNotification({
+        message: i18n.t("common.insufficientPermissions"),
+        severity: "error",
+      }),
+    )
+  } else if (
+    result.error?.status === 400 &&
+    !extraOptions.skipErrorNotification
+  ) {
     const detail = getApiErrorDetail(result.error.data)
     if (detail) {
       api.dispatch(showNotification({ message: detail, severity: "error" }))

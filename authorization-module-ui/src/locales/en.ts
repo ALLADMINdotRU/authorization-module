@@ -26,6 +26,7 @@ export default {
     sortAscending: "Ascending",
     sortDescending: "Descending",
     loading: "Loading data",
+    insufficientPermissions: "Insufficient permissions",
     createdAt: "Created at",
     updatedAt: "Updated at",
     rowsPerPage: "Rows per page:",
@@ -94,6 +95,7 @@ export default {
     forbidden: "Administrators only.",
     loadError: "Failed to load the form data.",
     createTitle: "Create user",
+    defaultRoleHint: "New users are automatically assigned the user role.",
     editTitle: "Edit user",
     usernameRequired: "Enter username",
     invalidEmail: "Invalid email",
@@ -152,6 +154,8 @@ export default {
   },
   ldapUsers: {
     title: "Domain users",
+    defaultRoleHint:
+      "New users are automatically assigned the user role when added.",
     empty: "No domain users",
     loadError: "Failed to load domain users",
     actionError: "Failed to update the domain user",
