@@ -8,7 +8,6 @@ import {
   FormControlLabel,
   Switch,
   TextField,
-  Typography,
 } from "@mui/material"
 import { skipToken } from "@reduxjs/toolkit/query"
 import { Controller, useForm } from "react-hook-form"
@@ -25,6 +24,7 @@ import type {
   LdapServerCreate,
   LdapServerUpdate,
 } from "../../../entities/ldap-server"
+import { SaveErrorAlert } from "../../../shared/ui/save-error-alert"
 
 const buildLdapServerSchema = (t: TFunction) =>
   z.object({
@@ -120,7 +120,6 @@ export const LdapServerFormPage = () => {
   }, [server, reset])
 
   const onSubmit = async (values: LdapServerFormValues) => {
-    setSubmitError(false)
     const data: LdapServerCreate = {
       name: values.name.trim(),
       host: values.host.trim(),
@@ -276,12 +275,6 @@ export const LdapServerFormPage = () => {
           )}
         />
 
-        {submitError && (
-          <Typography color="error" sx={{ gridColumn: "1 / -1" }}>
-            {t("ldapServerForm.saveError")}
-          </Typography>
-        )}
-
         <Box sx={{ display: "flex", gap: 2, gridColumn: "1 / -1" }}>
           <Button type="submit" variant="contained" disabled={isSubmitting}>
             {t("common.save")}
@@ -290,6 +283,7 @@ export const LdapServerFormPage = () => {
             {t("common.back")}
           </Button>
         </Box>
+        {submitError && <SaveErrorAlert />}
       </Box>
     </Box>
   )

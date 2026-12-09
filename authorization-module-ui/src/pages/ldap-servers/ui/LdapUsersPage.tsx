@@ -28,7 +28,11 @@ import {
   useListLdapUsersQuery,
 } from "../../../entities/ldap-server"
 import type { LdapUser } from "../../../entities/ldap-server"
-import { getApiErrorDetail } from "../../../shared/api/baseApi"
+import {
+  getApiErrorDetail,
+  isForbiddenError,
+} from "../../../shared/api/baseApi"
+import { AccessDenied } from "../../../shared/ui/access-denied"
 import { ListProgress } from "../../../shared/ui/list-sort"
 
 const getStatus = ({ in_db, is_active }: LdapUser) => {
@@ -149,6 +153,10 @@ const LdapUsersList = ({ serverId }: { serverId: number }) => {
       username: user.username,
       is_active: getStatus(user) !== "active",
     })
+  }
+
+  if (isForbiddenError(error)) {
+    return <AccessDenied />
   }
 
   return (

@@ -37,7 +37,11 @@ import {
   useRestoreUserMutation,
 } from "../../../entities/user"
 import type { User, UserSortField } from "../../../entities/user"
-import { getApiErrorDetail } from "../../../shared/api/baseApi"
+import {
+  getApiErrorDetail,
+  isForbiddenError,
+} from "../../../shared/api/baseApi"
+import { AccessDenied } from "../../../shared/ui/access-denied"
 import {
   ListProgress,
   ListSortControls,
@@ -217,6 +221,10 @@ export const UsersPage = () => {
     } catch {
       setRestoreError(true)
     }
+  }
+
+  if (isForbiddenError(error)) {
+    return <AccessDenied />
   }
 
   return (

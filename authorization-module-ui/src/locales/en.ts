@@ -3,6 +3,7 @@ export default {
     back: "Back",
     create: "Create",
     save: "Save",
+    saveError: "Failed to save",
     edit: "Edit",
     delete: "Delete",
     restore: "Restore",
@@ -105,7 +106,6 @@ export default {
     authMethod: "Auth method",
     passwordFromAd: "Password is taken from AD",
     passwordKeepEmpty: "Leave empty to keep the current password",
-    saveError: "Failed to save user",
   },
   roles: {
     title: "Roles",
@@ -121,7 +121,6 @@ export default {
   },
   roleForm: {
     nameRequired: "Enter name",
-    saveError: "Failed to save role",
   },
   permissions: {
     empty: "No permissions found.",
@@ -178,6 +177,5 @@ export default {
     portInvalid: "Port must be from 1 to 65535",
     priorityInvalid: "Priority must be at least 1",
     passwordKeepEmpty: "Leave empty to keep the current password",
-    saveError: "Failed to save LDAP server",
   },
 }

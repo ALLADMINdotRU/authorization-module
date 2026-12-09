@@ -1,10 +1,12 @@
 import { Alert, Snackbar } from "@mui/material"
 import { useAppDispatch, useAppSelector } from "../../../app/hooks"
+import { usePageHeaderOffset } from "../../ui/page-header"
 import { clearNotification } from "../model/notificationsSlice"
 
 export const NotificationSnackbar = () => {
   const dispatch = useAppDispatch()
   const notification = useAppSelector(state => state.notifications.current)
+  const headerOffset = usePageHeaderOffset(notification !== null)
 
   const handleClose = () => {
     dispatch(clearNotification())
@@ -16,6 +18,8 @@ export const NotificationSnackbar = () => {
       autoHideDuration={5000}
       onClose={handleClose}
       anchorOrigin={{ vertical: "top", horizontal: "right" }}
+      style={{ top: headerOffset }}
+      sx={{ mt: { xs: 1, sm: 3 } }}
       key={notification?.id}
     >
       <Alert
