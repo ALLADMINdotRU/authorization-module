@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { makeStore } from "../../app/store"
+import i18n from "../../app/i18n"
+import { ldapServerApi } from "../../entities/ldap-server/api/ldapServerApi"
 import { roleApi } from "../../entities/role/api/roleApi"
 import { authApi, clearUser, selectUser, setUser } from "../../features/auth"
 
@@ -44,7 +46,8 @@ const requests = () =>
 describe("automatic session refresh", () => {
   let store: ReturnType<typeof makeStore>
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("en")
     fetchMock.mockReset()
     vi.stubGlobal("fetch", fetchMock)
     store = makeStore()
@@ -85,7 +88,7 @@ describe("automatic session refresh", () => {
     ).toBe(true)
   })
 
-  it("replays a protected mutation with its original body only once", async () => {
+  it("replays an authenticated mutation with its original body only once", async () => {
     fetchMock
       .mockResolvedValueOnce(unauthorized())
       .mockResolvedValueOnce(refreshed())
@@ -230,6 +233,73 @@ describe("automatic session refresh", () => {
     expect(requests()).toEqual([
       "GET /auth/admin/rest/roles/1",
       "POST /auth/login",
+    ])
+  })
+
+  it.each([
+    { language: "ru", message: "Недостаточно прав" },
+    { language: "en", message: "Insufficient permissions" },
+  ])(
+    "notifies about denied permissions in $language without ending the session",
+    async ({ language, message }) => {
+      await i18n.changeLanguage(language)
+      fetchMock.mockResolvedValueOnce(
+        Response.json({ detail: "Forbidden" }, { status: 403 }),
+      )
+
+      const query = store.dispatch(roleApi.endpoints.getRole.initiate(1))
+      await expect(query.unwrap()).rejects.toMatchObject({ status: 403 })
+
+      expect(store.getState().notifications.current).toMatchObject({
+        message,
+        severity: "error",
+      })
+      expect(selectUser(store.getState())).toEqual(user)
+      expect(requests()).toEqual(["GET /auth/admin/rest/roles/1"])
+    },
+  )
+
+  it("notifies about denied mutations even when validation errors are handled inline", async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ detail: "Forbidden" }, { status: 403 }),
+    )
+
+    const mutation = store.dispatch(
+      ldapServerApi.endpoints.importLdapUser.initiate({
+        serverId: 1,
+        username: "new-user",
+        is_active: true,
+      }),
+    )
+    await expect(mutation.unwrap()).rejects.toMatchObject({ status: 403 })
+
+    expect(store.getState().notifications.current).toMatchObject({
+      message: "Insufficient permissions",
+      severity: "error",
+    })
+    expect(selectUser(store.getState())).toEqual(user)
+    expect(requests()).toEqual(["POST /auth/admin/rest/ldap-servers/1/import"])
+  })
+
+  it("reports denied access after refreshing an expired token without ending the session", async () => {
+    fetchMock
+      .mockResolvedValueOnce(unauthorized())
+      .mockResolvedValueOnce(refreshed())
+      .mockResolvedValueOnce(
+        Response.json({ detail: "Forbidden" }, { status: 403 }),
+      )
+
+    const query = store.dispatch(roleApi.endpoints.getRole.initiate(1))
+    await expect(query.unwrap()).rejects.toMatchObject({ status: 403 })
+
+    expect(store.getState().notifications.current?.message).toBe(
+      "Insufficient permissions",
+    )
+    expect(selectUser(store.getState())).toEqual(user)
+    expect(requests()).toEqual([
+      "GET /auth/admin/rest/roles/1",
+      "POST /auth/refresh",
+      "GET /auth/admin/rest/roles/1",
     ])
   })
 })

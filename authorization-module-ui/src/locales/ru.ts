@@ -26,6 +26,7 @@ export default {
     sortAscending: "По возрастанию",
     sortDescending: "По убыванию",
     loading: "Загрузка данных",
+    insufficientPermissions: "Недостаточно прав",
     createdAt: "Дата создания",
     updatedAt: "Дата обновления",
     rowsPerPage: "Строк на странице:",
@@ -94,6 +95,7 @@ export default {
     forbidden: "Доступно только администраторам.",
     loadError: "Не удалось загрузить данные для формы.",
     createTitle: "Создание пользователя",
+    defaultRoleHint: "Новому пользователю автоматически назначается роль user.",
     editTitle: "Редактирование пользователя",
     usernameRequired: "Введите логин",
     invalidEmail: "Некорректный email",
@@ -152,6 +154,8 @@ export default {
   },
   ldapUsers: {
     title: "Пользователи домена",
+    defaultRoleHint:
+      "При добавлении новому пользователю автоматически назначается роль user.",
     empty: "Нет пользователей домена",
     loadError: "Не удалось загрузить пользователей домена",
     actionError: "Не удалось обновить пользователя домена",

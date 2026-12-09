@@ -155,6 +155,11 @@ const LdapUsersList = ({ serverId }: { serverId: number }) => {
     <Box sx={{ p: 2 }}>
       <ListProgress isFetching={isFetching && data !== undefined} />
 
+      {data && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          {t("ldapUsers.defaultRoleHint")}
+        </Alert>
+      )}
       {error && (
         <Alert severity="error" sx={{ mb: 2 }}>
           {getApiErrorDetail("data" in error ? error.data : undefined) ??
