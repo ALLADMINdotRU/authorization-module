@@ -101,6 +101,12 @@ async def create_user(db: AsyncSession, username: str, password: str | None = No
         user.set_password(password)
 
     db.add(user)
+
+    # Назначаем роль "user" по умолчанию (если такая роль есть)
+    default_role = (await db.execute(select(Role).where(Role.name == "user"))).scalar_one_or_none()
+    if default_role:
+        user.roles.append(default_role)
+        
     try:
         await db.commit()
     except IntegrityError:          # Дубликат email (или гонка с username) → откатываем и отдаём 400

@@ -335,7 +335,7 @@ class Permission(Base):
     Запись об эндпоинте приложения.
 
     Заполняется АВТОМАТИЧЕСКИ (автопоиск app.routes). Админ решает,
-    защищать ли эндпоинт (protected), и выдаёт права ролям.
+    права ролям — доступ определяется только правами.
 
     Полное имя права = f"{resource}.{action}" (например "auth.users.edit").
     """
@@ -348,13 +348,8 @@ class Permission(Base):
     action: Mapped[str] = mapped_column(String(50), nullable=False)      # действие: view, create, edit, delete
     method: Mapped[str] = mapped_column(String(10), nullable=False)      # GET, POST, PATCH, DELETE
     path: Mapped[str] = mapped_column(String(200), nullable=False)       # /auth/admin/rest/users/{id}
-    protected: Mapped[bool] = mapped_column(Boolean, default=True)       # True = защищать (по умолчанию закрыто)
     is_builtin: Mapped[bool] = mapped_column(Boolean, default=False)     # True = системный (нельзя редактировать)
     description: Mapped[str | None] = mapped_column(String(200))         # пояснение (опционально)
-
-    def set_protected(self, value: bool) -> None:
-        """Переключить защиту (только меняет поле, НЕ коммитит)."""
-        self.protected = value
 
     @property
     def name(self) -> str:

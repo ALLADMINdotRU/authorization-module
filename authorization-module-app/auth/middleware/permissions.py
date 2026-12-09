@@ -5,7 +5,7 @@
 Middleware проверки прав доступа (RBAC).
 
 На каждый запрос находит permission по (method, path). Если эндпоинт
-защищён (protected=True) — проверяет, есть ли право у ролей пользователя.
+есть в RBAC — проверяет аутентификацию (токен) и право у ролей пользователя.
 """
 import logging
 
@@ -63,6 +63,15 @@ class PermissionsMiddleware:
         self.app = app
         self.session_factory = session_factory
 
+    async def _respond(self, scope, receive, send, status_code: int, type_: str, code: str, detail: str):
+        """Отправить JSON-ответ ошибки (401/403)."""
+        response = JSONResponse(status_code=status_code, content={
+            "detail": detail,
+            "type": type_,
+            "code": code,
+        })
+        await response(scope, receive, send)
+
     async def __call__(self, scope, receive, send):
         # Пропускаем не-HTTP запросы (websocket и т.д.)
         if scope["type"] != "http":
@@ -83,31 +92,41 @@ class PermissionsMiddleware:
             )
             permission = result.scalar_one_or_none()
 
-            # ── 2. Не защищён или не найден → открыт ──
-            if not permission or not permission.protected:
+            # ── 2. Эндпоинт не в RBAC (EXCLUDED/не отслеживается) → открыт ──
+            if permission is None:
                 await self.app(scope, receive, send)
                 return
 
-            # ── 3. Защищён → проверить право ──
+            # ── 3. Эндпоинт в RBAC → обязателен токен ──
             username = _username_from_request(request)
-            if username:
-                ures = await db.execute(
-                    select(User).where(User.username == username).options(selectinload(User.roles))
-                )
-                user = ures.scalar_one_or_none()
+            if username is None:
+                logger.warning("Нет токена: %s %s", method, path)
+                await self._respond(scope, receive, send, 401, "Unauthorized", "unauthorized",
+                                    "Не удалось проверить учетные данные")
+                return
 
-                # admin — всегда можно
-                if user and not user.is_admin():
-                    if permission.name not in _user_permissions(user):
-                        logger.warning(
-                            "Доступ запрещён: %s %s (право %s)", method, path, permission.name
-                        )
-                        response = JSONResponse(status_code=403, content={
-                            "detail": "Недостаточно прав",
-                            "type": "Forbidden",
-                            "code": "forbidden",
-                        })
-                        await response(scope, receive, send)
-                        return
+            # ── 4. Токен есть, но пользователь не найден в БД → 401 ──
+            ures = await db.execute(
+                select(User).where(User.username == username).options(selectinload(User.roles))
+            )
+            user = ures.scalar_one_or_none()
+
+            if user is None:
+                logger.warning("Токен валиден, но пользователь '%s' не найден", username)
+                await self._respond(scope, receive, send, 401, "Unauthorized", "unauthorized",
+                                    "Не удалось проверить учетные данные")
+                return
+
+            # ── 5. admin — всегда можно ──
+            if user.is_admin():
+                await self.app(scope, receive, send)
+                return
+
+            # ── 6. Проверить право ──
+            if permission.name not in _user_permissions(user):
+                logger.warning("Доступ запрещён: %s %s (право %s)", method, path, permission.name)
+                await self._respond(scope, receive, send, 403, "Forbidden", "forbidden",
+                                    "Недостаточно прав")
+                return
 
         await self.app(scope, receive, send)

@@ -247,14 +247,8 @@ class PermissionRead(ORMModel):
     action: str
     method: str
     path: str
-    protected: bool
     is_builtin: bool
     name: str            # полное имя "auth.users.edit" (property модели)
-
-
-class PermissionUpdate(ORMModel):
-    """Что принимаем при переключении защиты."""
-    protected: bool
 
 
 class RolePermissions(ORMModel):
