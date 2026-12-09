@@ -126,7 +126,7 @@ async def sync_permissions(db: AsyncSession, app) -> None:
     Синхронизировать таблицу permissions с эндпоинтами приложения.
 
     Добавляет НОВЫЕ эндпоинты (которых ещё нет в БД). Существующие
-    НЕ трогаем — чтобы не перезатереть флаг protected, выставленный админом.
+    НЕ трогаем
 
     Args:
         db: сессия БД
@@ -150,7 +150,6 @@ async def sync_permissions(db: AsyncSession, app) -> None:
             action=ep["action"],
             method=ep["method"],
             path=ep["path"],
-            protected=True,     # по умолчанию ЗАКРЫТ — доступ только админу
             is_builtin=False,
         ))
         added += 1
