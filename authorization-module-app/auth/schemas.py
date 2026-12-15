@@ -156,6 +156,7 @@ class UserUpdate(ORMModel):
     position: str | None = None
     auth_method: str | None = None
     is_active: bool | None = None
+    group_ids: list[int] | None = None   # None = не трогать группы, [] = очистить, [1,3] = заменить
 
 # ═══════════════════════════════════════════════════════════════
 # СХЕМЫ РОЛЕЙ ГРУППЫ (назначение ролей группе)

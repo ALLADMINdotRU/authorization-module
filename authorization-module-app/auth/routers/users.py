@@ -86,11 +86,31 @@ async def get_user(user_id: int, db: AsyncSession = Depends(get_db), _admin: Use
 
 @router.patch("/{user_id}", response_model=UserRead)
 async def update_user(user_id: int, data: UserUpdate, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
-    """Обновить пользователя (частично)."""
+    """
+    Обновить пользователя (частично) + при необходимости его группы.
+
+    group_ids передаётся отдельным полем:
+    - поле отсутствует → группы не трогаем;
+    - [] → очистить все группы;
+    - [1, 3] → заменить на указанные.
+    """
     user = await user_service.get_user_by_id(db, user_id)
     if not user:
         raise UserNotFound(user_id)
-    return await user_service.update_user(db, user, **data.model_dump(exclude_unset=True))
+
+    # Разделяем: group_ids — отдельно, остальное — поля профиля
+    payload = data.model_dump(exclude_unset=True)
+    group_ids = payload.pop("group_ids", None)
+
+    # Группы присланы явно (даже пустым списком) → заменяем
+    if group_ids is not None:
+        user = await user_service.set_user_groups(db, user, group_ids)
+
+    # Остальные поля профиля — если есть что обновлять
+    if payload:
+        user = await user_service.update_user(db, user, **payload)
+
+    return user
 
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
