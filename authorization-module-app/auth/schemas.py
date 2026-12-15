@@ -134,12 +134,13 @@ class UserRead(ORMModel):
 
 class UserAdminRead(UserRead):
     """
-    Расширенная схема для админки: включает поля мягкого удаления.
+    Расширенная схема для админки: включает поля мягкого удаления и группы.
     Наследует все поля UserRead и добавляет служебные.
     """
     is_deleted: bool
     deleted_at: datetime | None = None
     deleted_by: int | None = None
+    groups: list[GroupRead] = []   # группы пользователя (грузим сразу, чтобы не делать отдельный запрос)
 
 
 class UserUpdate(ORMModel):

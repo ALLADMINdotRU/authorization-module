@@ -167,6 +167,8 @@ Swagger: `http://localhost:8000/docs`
 | `/auth/admin/users/{id}` | GET, PATCH, DELETE | Пользователь |
 | `/auth/admin/roles` | GET, POST | Список / создание ролей |
 | `/auth/admin/roles/{id}` | GET, PATCH, DELETE | Роль |
+| `/auth/admin/groups` | GET, POST | Список / создание групп |
+| `/auth/admin/groups/{id}` | GET, PATCH, DELETE | Группа |
 | `/auth/admin/ldap-servers` | GET, POST | Список / создание серверов |
 | `/auth/admin/ldap-servers/{id}` | GET, PATCH, DELETE | Сервер |
 | `/auth/admin/ldap-servers/{id}/test` | POST | Проверка подключения |
@@ -189,11 +191,11 @@ Swagger: `http://localhost:8000/docs`
 ```
 auth/
 ├── __init__.py       # AuthModule (паттерн "расширение")
-├── models.py         # User, Role, LDAPServer
+├── models.py         # User, Role, Group, LDAPServer, RefreshToken, Permission
 ├── schemas.py        # Pydantic-схемы
 ├── security.py       # JWT, get_current_user, admin_required
 ├── deps.py           # "мост" для get_db
-├── seed.py           # роли и админ при старте
+├── seed.py           # роли, группы и админ при старте
 ├── ldap/             # LDAP-библиотека (синхронная, без Flask)
 ├── services/         # async бизнес-логика
 ├── routers/          # APIRouter'ы
@@ -226,7 +228,7 @@ async def my_route(
 ### 3. async SQLAlchemy
 
 - Все запросы: `await db.execute(select(...))`
-- Связи грузить явно: `.options(selectinload(User.roles))`
+- Связи грузить явно: `.options(selectinload(User.groups).selectinload(Group.roles))`
 - Коммит асинхронный: `await db.commit()`
 
 ### 4. LDAP обёрнут в run_in_executor
