@@ -16,7 +16,7 @@ from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models import User, Role, LDAPServer
+from ..models import User, Group, LDAPServer
 from ..exceptions import LDAPServerAlreadyExists, LDAPConnectionFailed,LDAPUserNotFound
 from . import photo_service
 
@@ -323,11 +323,11 @@ async def _create_user_from_ldap(db: AsyncSession, username: str, server: LDAPSe
         email=ldap_data.get("mail"),
     )
 
-    # Роль "user" по умолчанию
-    role_result = await db.execute(select(Role).where(Role.name == "user"))
-    user_role = role_result.scalar_one_or_none()
-    if user_role:
-        user.roles.append(user_role)
+    # Группа "users" по умолчанию
+    group_result = await db.execute(select(Group).where(Group.name == "users"))
+    default_group = group_result.scalar_one_or_none()
+    if default_group:
+        user.groups.append(default_group)
 
     db.add(user)
     await db.commit()
