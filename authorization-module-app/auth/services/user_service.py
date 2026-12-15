@@ -56,7 +56,7 @@ async def get_all_users(
     order = column.desc() if sort_order.lower() == "desc" else column.asc()
 
     # ── 3. Выбираем ТОЛЬКО нужную страницу ──
-    query = select(User).order_by(order)
+    query = select(User).options(selectinload(User.groups)).order_by(order)
     if not include_deleted:
         query = query.where(~User.is_deleted)
 

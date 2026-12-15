@@ -140,7 +140,10 @@ async def restore_user(user_id: int, db: AsyncSession = Depends(get_db), _admin:
     if not user.is_deleted:
         raise UserNotFound(user_id)
 
-    return await user_service.restore_user(db, user)
+    await user_service.restore_user(db, user)
+    # Перечитываем через get_user_by_id, чтобы вернуть пользователя с загруженными группами
+    # (restore_user внутри делает db.refresh, который «сбрасывает» relationship-связи).
+    return await user_service.get_user_by_id(db, user_id)
 
 
 # ═══════════════════════════════════════════════════════════════

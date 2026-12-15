@@ -169,7 +169,7 @@ refresh.
 ## 10. Цепочка зависимостей авторизации
 
 ```
-get_current_user        ← читает cookie → decode JWT → User из БД (с roles)
+get_current_user        ← читает cookie → decode JWT → User из БД (с groups)
         │
         ▼
 get_current_active_user ← проверяет is_active (иначе InactiveUser)
@@ -184,7 +184,8 @@ admin_required          ← проверяет is_admin() (иначе Forbidden)
 | `get_current_active_user` | `user.is_active == True` | `InactiveUser` (400) |
 | `admin_required` | `user.has_role("admin")` | `Forbidden` (403) |
 
-`get_current_user` грузит роли сразу (`.options(selectinload(User.roles))`),
+`get_current_user` грузит группы и их роли сразу
+(`.options(selectinload(User.groups).selectinload(Group.roles))`),
 чтобы `is_admin()` не делал ленивых запросов.
 
 ## 11. Cookie-флаги
