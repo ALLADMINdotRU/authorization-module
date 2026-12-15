@@ -2,7 +2,7 @@
 # auth/models.py
 # ═══════════════════════════════════════════════════════════════
 """
-Модели модуля авторизации: User, Role, LDAPServer.
+Модели модуля авторизации: User, Role, Group, LDAPServer, RefreshToken, Permission.
 
 Отличия от Flask-версии:
 1. Свой Base (DeclarativeBase) — модуль самодостаточен
@@ -50,15 +50,23 @@ class Base(DeclarativeBase):
 
 
 # ═══════════════════════════════════════════════════════════════
-# АССОЦИАТИВНАЯ ТАБЛИЦА user_roles (many-to-many)
+# АССОЦИАТИВНАЯ ТАБЛИЦА group_roles (many-to-many: группа ↔ роль)
 # ═══════════════════════════════════════════════════════════════
-# Таблица-связка между User и Role.
-# Нет отдельной модели — только Table.
-user_roles = Table(
-    "user_roles",
-    Base.metadata,                                   # регистрируем в metadata модуля
-    Column("user_id", Integer, ForeignKey("users.id"), primary_key=True),
+group_roles = Table(
+    "group_roles",
+    Base.metadata,
+    Column("group_id", Integer, ForeignKey("groups.id"), primary_key=True),
     Column("role_id", Integer, ForeignKey("roles.id"), primary_key=True),
+)
+
+# ═══════════════════════════════════════════════════════════════
+# АССОЦИАТИВНАЯ ТАБЛИЦА user_groups (many-to-many: пользователь ↔ группа)
+# ═══════════════════════════════════════════════════════════════
+user_groups = Table(
+    "user_groups",
+    Base.metadata,
+    Column("user_id", Integer, ForeignKey("users.id"), primary_key=True),
+    Column("group_id", Integer, ForeignKey("groups.id"), primary_key=True),
 )
 
 
@@ -74,10 +82,10 @@ class Role(Base):
     name: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)  # Mapped[str] → String, НЕ может быть NULL (нет "| None")
     description: Mapped[str | None] = mapped_column(String(200))                # Mapped[str | None] → String, МОЖЕТ быть NULL
     permissions: Mapped[list] = mapped_column(JSON, default=list, server_default=sa.text("'[]'::json"))               # Права роли — список строк "users.view", "users.edit", ...
-    users: Mapped[list["User"]] = relationship(                                 # Обратная связь many-to-many (парная к User.roles)
-        "User", 
-        secondary=user_roles,                                                   # через связочную таблицу
-        back_populates="roles"                                                  # обратная связь в User
+    groups: Mapped[list["Group"]] = relationship(                               # Обратная связь many-to-many (парная к Group.roles)
+        "Group", 
+        secondary=group_roles,                                                   # через связочную таблицу
+        back_populates="roles"                                                 
     )
 
     def set_permissions(self, permissions: list[str]) -> None:
@@ -86,6 +94,35 @@ class Role(Base):
 
     def __repr__(self):
         return f"<Role {self.name}>"
+
+
+# ═══════════════════════════════════════════════════════════════
+# МОДЕЛЬ: Group
+# ═══════════════════════════════════════════════════════════════
+class Group(Base):
+    """Группа пользователей. Объединяет пользователей и набор ролей."""
+
+    __tablename__ = "groups"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
+    description: Mapped[str | None] = mapped_column(String(200))
+    is_builtin: Mapped[bool] = mapped_column(Boolean, default=False)   # True = системная группа (users/admins, нельзя удалить)
+    
+    # ── Связи many-to-many ──
+    roles: Mapped[list["Role"]] = relationship(
+        "Role",
+        secondary=group_roles,
+        back_populates="groups",
+    )
+    users: Mapped[list["User"]] = relationship(
+        "User",
+        secondary=user_groups,
+        back_populates="groups",
+    )
+
+    def __repr__(self):
+        return f"<Group {self.name}>"
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -130,11 +167,11 @@ class User(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deleted_by: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"))
 
-    # ── Связь many-to-many с Role ──
-    roles: Mapped[list["Role"]] = relationship(
-        "Role",
-        secondary=user_roles,                    # через связочную таблицу
-        back_populates="users",                  # обратная связь в Role
+    # ── Связь many-to-many с Group ──
+    groups: Mapped[list["Group"]] = relationship(
+        "Group",
+        secondary=user_groups,                    # через связочную таблицу
+        back_populates="users",                  # обратная связь в Group
     )
 
     # ── Методы пароля (для local-пользователей) ──
@@ -171,22 +208,23 @@ class User(Base):
 
     # ── Методы ролей ──
     def has_role(self, role_name: str) -> bool:
-        """Есть ли у пользователя роль role_name?"""
-        return any(role.name == role_name for role in self.roles)
+        """Есть ли у пользователя роль role_name (через любую из групп)?"""
+        return any(
+            role.name == role_name
+            for group in self.groups
+            for role in group.roles
+        )
 
     def is_admin(self) -> bool:
         """Является ли администратором?"""
         return self.has_role("admin")
 
     def has_permission(self, permission_name: str) -> bool:
-        """Есть ли у пользователя право permission_name (через любую из ролей)?
-
-        Право — строка вида "auth.users.view". Проверяем, что оно входит
-        в список permissions хотя бы одной роли пользователя.
-        """
+        """Есть ли у пользователя право permission_name (через группы и их роли)?"""
         return any(
             permission_name in (role.permissions or [])
-            for role in self.roles
+            for group in self.groups
+            for role in group.roles
         )
 
     # ── Мягкое удаление ──

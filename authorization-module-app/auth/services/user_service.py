@@ -11,8 +11,8 @@ from sqlalchemy.exc import IntegrityError                                       
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..models import User, Role
-from ..exceptions import UserAlreadyExists, RoleNotFound
+from ..models import User, Group
+from ..exceptions import UserAlreadyExists, GroupNotFound
 
 logger = logging.getLogger(__name__)                                            # логгер этого модуля ("auth.services.user_service")
 
@@ -71,8 +71,12 @@ async def get_all_users(
 
 
 async def get_user_by_id(db: AsyncSession, user_id: int) -> User | None:
-    """Найти пользователя по ID (с подгруженными ролями)."""
-    return await db.get(User, user_id, options=[selectinload(User.roles)])
+    """Найти пользователя по ID (с подгруженными группами и их ролями)."""
+    return await db.get(
+        User,
+        user_id,
+        options=[selectinload(User.groups).selectinload(Group.roles)],
+    )
 
 
 async def get_user_by_username(db: AsyncSession, username: str) -> User | None:
@@ -102,10 +106,10 @@ async def create_user(db: AsyncSession, username: str, password: str | None = No
 
     db.add(user)
 
-    # Назначаем роль "user" по умолчанию (если такая роль есть)
-    default_role = (await db.execute(select(Role).where(Role.name == "user"))).scalar_one_or_none()
-    if default_role:
-        user.roles.append(default_role)
+    # Добавляем в группу "users" по умолчанию (если такая группа есть)
+    default_group = (await db.execute(select(Group).where(Group.name == "users"))).scalar_one_or_none()
+    if default_group:
+        user.groups.append(default_group)
         
     try:
         await db.commit()
@@ -196,40 +200,41 @@ async def restore_user(db: AsyncSession, user: User) -> User:
 
 
 # ═══════════════════════════════════════════════════════════════
-# НАЗНАЧЕНИЕ РОЛЕЙ ПОЛЬЗОВАТЕЛЮ
+# НАЗНАЧЕНИЕ ГРУПП ПОЛЬЗОВАТЕЛЮ
 # ═══════════════════════════════════════════════════════════════
-async def set_user_roles(db: AsyncSession, user: User, role_ids: list[int]) -> User:
+async def set_user_groups(db: AsyncSession, user: User, group_ids: list[int]) -> User:
     """
-    Заменить роли пользователя списком role_ids (полностью).
+    Заменить группы пользователя списком group_ids (полностью).
 
-    Старый набор ролей полностью сбрасывается и заменяется новым.
-    Используется при «назначении ролей» в админке (мультиселект/чекбоксы):
+    Старый набор групп полностью сбрасывается и заменяется новым.
+    Используется при «назначении групп» в админке (мультиселект/чекбоксы):
     фронт присылает итоговый список id — сервер делает его текущим.
 
     Args:
         db: асинхронная сессия БД
-        user: пользователь, чьи роли меняем (роли должны быть уже загружены)
-        role_ids: список id ролей, которые назначить (например [2, 4])
+        user: пользователь, чьи группы меняем (группы должны быть уже загружены)
+        group_ids: список id групп, которые назначить (например [1, 3])
 
     Raises:
-        RoleNotFound: если хотя бы один role_id не существует в БД
+        GroupNotFound: если хотя бы один group_id не существует в БД
 
     Returns:
-        User — пользователь с уже обновлённым списком ролей (перечитан из БД)
+        User — пользователь с уже обновлённым списком групп (перечитан из БД)
     """
-    result = await db.execute(select(Role).where(Role.id.in_(role_ids)))    # Выбираем роли по переданным списку id ролей. Т.е. идет проверка существуют ли они (роли) или нет
-    roles = list(result.scalars().all())
+    # Выбираем группы по переданному списку id (проверка, что все существуют)
+    result = await db.execute(select(Group).where(Group.id.in_(group_ids)))
+    groups = list(result.scalars().all())
 
     # Проверяем, что ВСЕ запрошенные id существуют
-    found_ids = {r.id for r in roles}
-    missing = sorted(set(role_ids) - found_ids)
+    found_ids = {g.id for g in groups}
+    missing = sorted(set(group_ids) - found_ids)
     if missing:
-        raise RoleNotFound(missing[0])
+        raise GroupNotFound(missing[0])
 
-    # 3. Привязываем эти роли к пользователю
-    user.roles = roles          # заменяем связь целиком
+    # Привязываем эти группы к пользователю (заменяем связь целиком)
+    user.groups = groups
     await db.commit()
 
-    # Перечитываем с ролями — иначе после commit связь может быть не загружена
-    logger.info("Роли пользователя '%s' (id=%s) обновлены: %s", user.username, user.id, role_ids)
+    # Перечитываем с группами — иначе после commit связь может быть не загружена
+    logger.info("Группы пользователя '%s' (id=%s) обновлены: %s", user.username, user.id, group_ids)
     return await get_user_by_id(db, user.id)

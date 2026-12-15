@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..deps import get_db
 from ..models import User
-from ..schemas import UserCreate, UserRead, UserAdminRead, UserUpdate, Page, PhotoRead, UserRolesUpdate, UserRolesRead
+from ..schemas import UserCreate, UserRead, UserAdminRead, UserUpdate, Page, PhotoRead, UserGroupsUpdate, UserGroupsRead
 from ..security import admin_required
 from ..services import user_service, photo_service
 from ..exceptions import UserNotFound, UserNotDeleted, InvalidPhoto
@@ -168,60 +168,60 @@ async def delete_photo(
 
 
 # ═══════════════════════════════════════════════════════════════
-# РОЛИ ПОЛЬЗОВАТЕЛЯ (назначение ролей)
+# ГРУППЫ ПОЛЬЗОВАТЕЛЯ (назначение групп)
 # ═══════════════════════════════════════════════════════════════
-@router.get("/{user_id}/roles", response_model=UserRolesRead)
-async def get_user_roles(
+@router.get("/{user_id}/groups", response_model=UserGroupsRead)
+async def get_user_groups(
     user_id: int,
     db: AsyncSession = Depends(get_db),
     _admin: User = Depends(admin_required),
 ):
     """
-    Получить список ролей пользователя.
+    Получить список групп пользователя.
 
     Args:
-        user_id: id пользователя, чьи роли смотрим
+        user_id: id пользователя, чьи группы смотрим
         db: асинхронная сессия БД
         _admin: доступ только для администраторов
 
     Returns:
-        UserRolesRead — список ролей пользователя
+        UserGroupsRead — список групп пользователя
     """
     user = await user_service.get_user_by_id(db, user_id)
     if not user:
         raise UserNotFound(user_id)
-    return UserRolesRead(roles=user.roles)
+    return UserGroupsRead(groups=user.groups)
 
 
-@router.put("/{user_id}/roles", response_model=UserRolesRead)
-async def assign_roles(
+@router.put("/{user_id}/groups", response_model=UserGroupsRead)
+async def assign_groups(
     user_id: int,
-    data: UserRolesUpdate,
+    data: UserGroupsUpdate,
     db: AsyncSession = Depends(get_db),
     _admin: User = Depends(admin_required),
 ):
     """
-    Назначить роли пользователю (полная замена набора).
+    Назначить группы пользователю (полная замена набора).
 
-    Принимает итоговый список id ролей и делает его текущим набором
-    ролей пользователя: старые роли сбрасываются, назначаются переданные.
+    Принимает итоговый список id групп и делает его текущим набором
+    групп пользователя: старые группы сбрасываются, назначаются переданные.
 
     Args:
-        user_id: id пользователя, которому назначаем роли
-        data: тело запроса с полем role_ids (например {"role_ids": [2, 4]})
+        user_id: id пользователя, которому назначаем группы
+        data: тело запроса с полем group_ids (например {"group_ids": [1, 3]})
         db: асинхронная сессия БД
         _admin: доступ только для администраторов
 
     Raises:
         UserNotFound: если пользователь не найден
-        RoleNotFound: если какой-то role_id не существует (из сервиса)
+        GroupNotFound: если какой-то group_id не существует (из сервиса)
 
     Returns:
-        UserRolesRead — обновлённый список ролей пользователя
+        UserGroupsRead — обновлённый список групп пользователя
     """
     user = await user_service.get_user_by_id(db, user_id)
     if not user:
         raise UserNotFound(user_id)
 
-    user = await user_service.set_user_roles(db, user, data.role_ids)
-    return UserRolesRead(roles=user.roles)
+    user = await user_service.set_user_groups(db, user, data.group_ids)
+    return UserGroupsRead(groups=user.groups)
