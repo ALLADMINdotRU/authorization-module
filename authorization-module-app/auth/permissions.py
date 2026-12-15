@@ -161,15 +161,16 @@ async def sync_permissions(db: AsyncSession, app) -> None:
 
 def get_user_permissions(user: User) -> list[str]:
     """
-    Объединить права ВСЕХ ролей пользователя в отсортированный список.
+    Объединить права ВСЕХ ролей пользователя через его группы.
 
     Args:
-        user: пользователь (с загруженными ролями)
+        user: пользователь (с загруженными группами и их ролями)
 
     Returns:
         list[str] — например ["auth.roles.view", "auth.users.view"]
     """
     perms = set()
-    for role in user.roles:
-        perms.update(role.permissions or [])
+    for group in user.groups:
+        for role in group.roles:
+            perms.update(role.permissions or [])
     return sorted(perms)

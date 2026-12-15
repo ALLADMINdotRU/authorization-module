@@ -15,7 +15,7 @@ from jose import JWTError, jwt
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from ..models import User, Permission
+from ..models import User, Permission, Group
 from .. import security
 
 logger = logging.getLogger(__name__)
@@ -34,10 +34,11 @@ def _username_from_request(request: Request) -> str | None:
 
 
 def _user_permissions(user: User) -> set[str]:
-    """Объединить права ВСЕХ ролей пользователя в одно множество."""
+    """Объединить права ВСЕХ ролей пользователя через его группы."""
     perms = set()
-    for role in user.roles:
-        perms.update(role.permissions or [])
+    for group in user.groups:
+        for role in group.roles:
+            perms.update(role.permissions or [])
     return perms
 
 
@@ -107,7 +108,9 @@ class PermissionsMiddleware:
 
             # ── 4. Токен есть, но пользователь не найден в БД → 401 ──
             ures = await db.execute(
-                select(User).where(User.username == username).options(selectinload(User.roles))
+                select(User)
+                .where(User.username == username)
+                .options(selectinload(User.groups).selectinload(Group.roles))
             )
             user = ures.scalar_one_or_none()
 
