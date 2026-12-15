@@ -193,6 +193,38 @@ class PermissionNotFound(AuthError):
             code="permission_not_found",
         )
 
+# ═══════════════════════════════════════════════════════════════
+# ОШИБКИ, СВЯЗАННЫЕ С ГРУППАМИ
+# ═══════════════════════════════════════════════════════════════
+
+class GroupAlreadyExists(AuthError):
+    """Группа с таким именем уже есть."""
+    def __init__(self, name: str):
+        super().__init__(
+            detail=f"Группа '{name}' уже существует",
+            status_code=400,
+            code="group_already_exists",
+        )
+
+
+class GroupNotFound(AuthError):
+    """Группа с таким id не найдена."""
+    def __init__(self, group_id: int):
+        super().__init__(
+            detail=f"Группа с id={group_id} не найдена",
+            status_code=404,
+            code="group_not_found",
+        )
+
+
+class GroupBuiltin(AuthError):
+    """Системная группа (users/admins) — удаление и переименование запрещены."""
+    def __init__(self, name: str):
+        super().__init__(
+            detail=f"Системная группа '{name}' не может быть удалена или переименована",
+            status_code=400,
+            code="group_builtin",
+        )
 
 # ═══════════════════════════════════════════════════════════════
 # ОШИБКИ, СВЯЗАННЫЕ С LDAP-СЕРВЕРАМИ
