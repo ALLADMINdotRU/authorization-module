@@ -1,9 +1,11 @@
 import { baseApi } from "../../../shared/api/baseApi"
 import type {
+  Group,
   ListUsersArgs,
   Page,
   User,
   UserCreate,
+  UserProfile,
   UserUpdate,
 } from "../model/types"
 
@@ -33,11 +35,30 @@ export const userApi = baseApi.injectEndpoints({
       keepUnusedDataFor: 0,
       providesTags: (_result, _error, id) => [{ type: "Users", id }],
     }),
-    createUser: build.mutation<User, UserCreate>({
+    listUserGroupOptions: build.query<Group[], undefined>({
+      async queryFn(_arg, _api, _options, baseQuery) {
+        const groups: Group[] = []
+        let pages = 1
+        for (let page = 1; page <= pages; page += 1) {
+          const result = await baseQuery({
+            url: "/auth/admin/rest/groups",
+            params: { page, limit: 100, sort_by: "id", sort_order: "asc" },
+          })
+          if (result.error) return { error: result.error }
+          const data = result.data as Page<Group>
+          groups.push(...data.items)
+          pages = data.pages
+        }
+        return { data: groups }
+      },
+      keepUnusedDataFor: 0,
+      providesTags: [{ type: "Groups", id: "LIST" }],
+    }),
+    createUser: build.mutation<UserProfile, UserCreate>({
       query: body => ({ url: "/auth/admin/rest/users", method: "POST", body }),
       invalidatesTags: [usersListTag],
     }),
-    updateUser: build.mutation<User, { id: number; data: UserUpdate }>({
+    updateUser: build.mutation<UserProfile, { id: number; data: UserUpdate }>({
       query: ({ id, data }) => ({
         url: `/auth/admin/rest/users/${String(id)}`,
         method: "PATCH",
@@ -87,6 +108,7 @@ export const userApi = baseApi.injectEndpoints({
 export const {
   useListUsersQuery,
   useGetUserQuery,
+  useListUserGroupOptionsQuery,
   useCreateUserMutation,
   useUpdateUserMutation,
   useUploadUserPhotoMutation,

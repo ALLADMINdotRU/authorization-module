@@ -1,4 +1,6 @@
 import type { ListSort } from "../../../shared/api/types"
+import type { Group } from "../../group/model/types"
+export type { Group } from "../../group/model/types"
 
 export type UserProfile = {
   id: number
@@ -20,6 +22,7 @@ export type UserProfile = {
 }
 
 export type User = UserProfile & {
+  groups?: Group[]
   is_deleted: boolean
   deleted_at: string | null
   deleted_by: number | null
@@ -40,11 +43,11 @@ export type UserCreate = {
   is_active?: boolean
 }
 
-export type UserUpdate = Partial<UserCreate>
+export type UserUpdate = Partial<UserCreate> & { group_ids?: number[] }
 
 export type UserSortField = Exclude<
   keyof User,
-  "deleted_by" | "photo_updated_at" | "permissions" | "is_admin"
+  "deleted_by" | "photo_updated_at" | "permissions" | "is_admin" | "groups"
 >
 
 export type ListUsersArgs = Partial<ListSort<UserSortField>> & {

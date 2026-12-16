@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { LdapServersPage, LdapUsersPage } from "../pages/ldap-servers"
 import { RolesPage } from "../pages/roles"
+import { GroupsPage } from "../pages/groups"
 import { UsersPage } from "../pages/users"
 import { NotificationSnackbar } from "../shared/notifications/ui/NotificationSnackbar"
 import i18n from "./i18n"
@@ -58,6 +59,11 @@ describe.each([
     item: { id: 1, username: "test.user", is_active: true },
   },
   { name: "roles", Page: RolesPage, item: { id: 1, name: "Test role" } },
+  {
+    name: "groups",
+    Page: GroupsPage,
+    item: { id: 1, name: "Test group", is_builtin: false },
+  },
   {
     name: "LDAP servers",
     Page: LdapServersPage,

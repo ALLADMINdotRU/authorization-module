@@ -1,6 +1,7 @@
 import AdminPanelSettingsOutlined from "@mui/icons-material/AdminPanelSettingsOutlined"
 import DnsOutlined from "@mui/icons-material/DnsOutlined"
 import PeopleOutlined from "@mui/icons-material/PeopleOutlined"
+import GroupsOutlined from "@mui/icons-material/GroupsOutlined"
 import {
   List,
   ListItem,
@@ -14,6 +15,7 @@ import { NavLink } from "react-router-dom"
 
 const sections = [
   { to: "/users", label: "navigation.users", Icon: PeopleOutlined },
+  { to: "/groups", label: "navigation.groups", Icon: GroupsOutlined },
   { to: "/roles", label: "navigation.roles", Icon: AdminPanelSettingsOutlined },
   { to: "/ldap-servers", label: "navigation.ldapServers", Icon: DnsOutlined },
 ] as const

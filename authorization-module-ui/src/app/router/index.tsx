@@ -1,5 +1,6 @@
 import { createBrowserRouter, type RouteObject } from "react-router-dom"
 import { RequireAuth } from "../../features/auth"
+import { GroupFormPage, GroupsPage } from "../../pages/groups"
 import {
   LdapServerFormPage,
   LdapServersPage,
@@ -16,6 +17,21 @@ import {
 } from "../layouts/AuthenticatedLayout"
 
 const authenticatedPages = [
+  {
+    path: "/groups",
+    element: <GroupsPage />,
+    handle: { titleKey: "groups.title" },
+  },
+  {
+    path: "/groups/create",
+    element: <GroupFormPage />,
+    handle: { titleKey: "groups.createTitle" },
+  },
+  {
+    path: "/groups/:id/edit",
+    element: <GroupFormPage />,
+    handle: { titleKey: "groups.editTitle" },
+  },
   {
     path: "/main",
     element: <MainPage />,

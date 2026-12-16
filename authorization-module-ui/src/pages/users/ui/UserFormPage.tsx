@@ -20,14 +20,16 @@ import {
   getUserPhotoUrl,
   useCreateUserMutation,
   useGetUserQuery,
+  useListUserGroupOptionsQuery,
   useListUsersQuery,
   useUpdateUserMutation,
   useUploadUserPhotoMutation,
 } from "../../../entities/user"
-import type { UserCreate } from "../../../entities/user"
+import type { UserCreate, UserUpdate } from "../../../entities/user"
 import { isForbiddenError } from "../../../shared/api/baseApi"
 import { SaveErrorAlert } from "../../../shared/ui/save-error-alert"
 import { UserPhotoField } from "./UserPhotoField"
+import { UserGroupsField } from "./UserGroupsField"
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -76,6 +78,7 @@ const UserForm = ({ id }: { id?: string }) => {
   const userId = isEdit ? Number(id) : undefined
 
   const userQuery = useGetUserQuery(userId ?? skipToken)
+  const groupsQuery = useListUserGroupOptionsQuery(undefined, { skip: !isEdit })
   const accessQuery = useListUsersQuery(
     isEdit ? skipToken : { include_deleted: false, limit: 1 },
     { refetchOnMountOrArgChange: true },
@@ -87,7 +90,14 @@ const UserForm = ({ id }: { id?: string }) => {
   const [uploadPhoto] = useUploadUserPhotoMutation()
   const [photo, setPhoto] = useState<Blob>()
   const [submitError, setSubmitError] = useState<"save" | "photo">()
-  const savedUser = useRef<{ id: number; data: UserCreate }>(undefined)
+  const [selection, setSelection] = useState<Set<number>>()
+  const assignedIds = new Set(user?.groups?.map(group => group.id))
+  const groupIds = selection ?? assignedIds
+  const savedUser = useRef<{
+    id: number
+    data: UserCreate
+    groupIds: Set<number>
+  }>(undefined)
 
   const schema = useMemo(() => buildUserFormSchema(t), [t])
 
@@ -96,7 +106,7 @@ const UserForm = ({ id }: { id?: string }) => {
     register,
     handleSubmit,
     reset,
-    formState: { errors, isSubmitting },
+    formState: { errors, dirtyFields, isSubmitting },
   } = useForm<UserFormValues>({
     resolver: zodResolver(schema),
     defaultValues,
@@ -146,10 +156,29 @@ const UserForm = ({ id }: { id?: string }) => {
     try {
       if (savedId === undefined) {
         savedId = (await createUser(data).unwrap()).id
-      } else if (JSON.stringify(previousSave?.data) !== JSON.stringify(data)) {
-        await updateUser({ id: savedId, data }).unwrap()
+      } else {
+        const fields = Object.keys(data) as (keyof UserCreate)[]
+        const changedFields = fields.filter(key =>
+          previousSave
+            ? previousSave.data[key] !== data[key]
+            : dirtyFields[key],
+        )
+        const patch: UserUpdate = Object.fromEntries(
+          changedFields.map(key => [key, data[key]]),
+        )
+        const original = previousSave?.groupIds ?? assignedIds
+        if (
+          selection &&
+          (selection.size !== original.size ||
+            Array.from(selection).some(groupId => !original.has(groupId)))
+        ) {
+          patch.group_ids = Array.from(selection)
+        }
+        if (Object.keys(patch).length) {
+          await updateUser({ id: savedId, data: patch }).unwrap()
+        }
       }
-      savedUser.current = { id: savedId, data }
+      savedUser.current = { id: savedId, data, groupIds }
     } catch {
       setSubmitError("save")
       return
@@ -215,7 +244,7 @@ const UserForm = ({ id }: { id?: string }) => {
       >
         {!isEdit && (
           <Alert severity="info" sx={{ gridColumn: "1 / -1" }}>
-            {t("userForm.defaultRoleHint")}
+            {t("userForm.defaultGroupHint")}
           </Alert>
         )}
         <UserPhotoField
@@ -291,6 +320,17 @@ const UserForm = ({ id }: { id?: string }) => {
           )}
         />
 
+        {user?.groups && (
+          <UserGroupsField
+            assigned={user.groups}
+            options={groupsQuery.currentData}
+            error={groupsQuery.error}
+            onRetry={() => void groupsQuery.refetch()}
+            selected={groupIds}
+            onChange={setSelection}
+            disabled={isSubmitting}
+          />
+        )}
         <Box sx={{ display: "flex", gap: 2, gridColumn: "1 / -1" }}>
           <Button type="submit" variant="contained" disabled={isSubmitting}>
             {t("common.save")}
