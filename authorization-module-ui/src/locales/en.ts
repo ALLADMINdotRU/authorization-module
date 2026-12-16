@@ -41,6 +41,7 @@ export default {
     closeMenu: "Close menu",
     profile: "Profile",
     users: "Users",
+    groups: "Groups",
     roles: "Roles",
     ldapServers: "LDAP servers",
   },
@@ -122,6 +123,28 @@ export default {
     deleteDialogTitle: "Delete role?",
     deleteDialogBody: 'Role "{{name}}" will be permanently deleted.',
     deleteError: "Failed to delete role",
+  },
+  groups: {
+    title: "Groups",
+    createTitle: "Create group",
+    editTitle: "Edit group",
+    name: "Name",
+    description: "Description",
+    builtin: "Built-in",
+    builtinHint:
+      "Built-in groups cannot be deleted or renamed. You can change their description, roles and members.",
+    roles: "Group roles",
+    members: "Group members",
+    noOptions: "No entries available",
+    optionsLoadError: "Failed to load the list",
+    empty: "No groups",
+    loadError: "Failed to load groups",
+    deleteDialogTitle: "Delete group?",
+    deleteDialogBody:
+      'Group "{{name}}" will be deleted. Users will remain, but will lose permissions granted only through this group.',
+    deleteError: "Failed to delete group",
+    partialSave:
+      "Some changes have been saved. Select Save to retry the remaining changes.",
   },
   roleForm: {
     nameRequired: "Enter name",

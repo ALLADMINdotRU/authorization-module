@@ -1,4 +1,6 @@
 import type { ListSort } from "../../../shared/api/types"
+import type { Group } from "../../group/model/types"
+export type { Group } from "../../group/model/types"
 
 export type UserProfile = {
   id: number
@@ -17,13 +19,6 @@ export type UserProfile = {
   photo_updated_at?: string | null
   permissions?: string[]
   is_admin?: boolean
-}
-
-export type Group = {
-  id: number
-  name: string
-  description: string | null
-  is_builtin: boolean
 }
 
 export type User = UserProfile & {

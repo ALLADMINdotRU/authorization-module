@@ -57,7 +57,7 @@ export const UserGroupsField = ({
       ) : groups.size === 0 ? (
         <Typography color="text.secondary">{t("userForm.noGroups")}</Typography>
       ) : (
-        <FormGroup row>
+        <FormGroup row sx={{ maxHeight: 300, overflowY: "auto" }}>
           {Array.from(groups.values(), group => (
             <FormControlLabel
               key={group.id}
