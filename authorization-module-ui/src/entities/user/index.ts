@@ -3,6 +3,7 @@ export {
   useCreateUserMutation,
   useDeleteUserMutation,
   useGetUserQuery,
+  useListUserGroupOptionsQuery,
   useListUsersQuery,
   useRestoreUserMutation,
   useUpdateUserMutation,
@@ -10,6 +11,7 @@ export {
 } from "./api/userApi"
 export { getUserPhotoUrl } from "./utils/getUserPhotoUrl"
 export type {
+  Group,
   ListUsersArgs,
   Page,
   User,

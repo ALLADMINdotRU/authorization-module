@@ -19,7 +19,15 @@ export type UserProfile = {
   is_admin?: boolean
 }
 
+export type Group = {
+  id: number
+  name: string
+  description: string | null
+  is_builtin: boolean
+}
+
 export type User = UserProfile & {
+  groups?: Group[]
   is_deleted: boolean
   deleted_at: string | null
   deleted_by: number | null
@@ -40,11 +48,11 @@ export type UserCreate = {
   is_active?: boolean
 }
 
-export type UserUpdate = Partial<UserCreate>
+export type UserUpdate = Partial<UserCreate> & { group_ids?: number[] }
 
 export type UserSortField = Exclude<
   keyof User,
-  "deleted_by" | "photo_updated_at" | "permissions" | "is_admin"
+  "deleted_by" | "photo_updated_at" | "permissions" | "is_admin" | "groups"
 >
 
 export type ListUsersArgs = Partial<ListSort<UserSortField>> & {
