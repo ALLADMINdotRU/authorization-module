@@ -15,9 +15,8 @@ from fastapi.responses import JSONResponse
 # Импортируем наши модули
 from config import settings
 from auth.middleware.permissions import PermissionsMiddleware
-from database import engine, Base, get_db, AsyncSessionLocal
+from database import get_db, AsyncSessionLocal
 from auth import AuthModule                   # ← импорт модуля
-from auth.models import Base as AuthBase      # ← «тетрадь» таблиц модуля
 from auth.seed import seed_defaults           # ← импорт seed
 from auth.permissions import sync_permissions
 
@@ -96,35 +95,20 @@ fastapi_app.include_router(auth_module.router)
 
 
 # ═══════════════════════════════════════════════════════════════
-# СОБЫТИЕ: СТАРТ ПРИЛОЖЕНИЯ  — создаём таблицы и seed-данные
+# СОБЫТИЕ: СТАРТ ПРИЛОЖЕНИЯ — seed-данные
 # ═══════════════════════════════════════════════════════════════
 # @fastapi_app.on_event("startup") — аналог вызова seed_defaults() в create_app()
 # Выполняется ОДИН раз при старте сервера
 @fastapi_app.on_event("startup")
 async def on_startup():
     """
-    Создаёт таблицы модуля auth при старте и стандартные роли/админа..
+    Наполняет БД стартовыми данными: роли, группы, админ + автопоиск эндпоинтов.
 
-    Разбор конструкции:
-    - async with engine.begin() as conn:
-        асинхронно открывает соединение и начинает транзакцию
-
-    - await conn.run_sync(Base.metadata.create_all):
-        Base.metadata.create_all — СИНХРОННАЯ функция SQLAlchemy,
-        которая создаёт все объявленные таблицы.
-        run_sync запускает её в отдельном потоке, чтобы не блокировать
-        event loop (об этом паттерне подробнее на этапе с LDAP).
+    Схему таблиц создаёт Alembic (alembic upgrade head при деплое), а не здесь.
     """
-    # 1. Создаём таблицы
-    async with engine.begin() as conn:
-        await conn.run_sync(AuthBase.metadata.create_all)
-
-    # 2. Seed: роли и админ
-    # Открываем отдельную сессию для seed
+    # Seed: роли, группы и админ + автопоиск эндпоинтов → таблица permissions
     async with AsyncSessionLocal() as db:
         await seed_defaults(db)
-
-        # 3. Автопоиск эндпоинтов → таблица permissions
         await sync_permissions(db, fastapi_app)
 
 
