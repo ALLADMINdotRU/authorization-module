@@ -81,6 +81,7 @@ export default {
   },
   userPhoto: {
     title: "Photo",
+    fromDirectory: "Photo from LDAP",
     choosePhoto: "Choose photo",
     changePhoto: "Change photo",
     photoError: "Couldn't open the image",
@@ -94,6 +95,19 @@ export default {
       "The user was saved, but the photo could not be uploaded. Select Save to retry.",
   },
   userForm: {
+    newUser: "New user",
+    backToUsers: "All users",
+    personalTitle: "Personal details & contacts",
+    workTitle: "Work",
+    accountTitle: "Account",
+    accessTitle: "Groups & access",
+    groupsHint:
+      "The user receives permissions through the roles of the selected groups.",
+    selectedGroups: "Selected: {{count}}",
+    signInAllowed: "Sign-in is allowed",
+    signInBlocked: "Sign-in is blocked",
+    unsavedChanges: "You have unsaved changes",
+    saveHint: "Changes take effect when saved",
     forbidden: "Administrators only.",
     loadError: "Failed to load the form data.",
     createTitle: "Create user",
