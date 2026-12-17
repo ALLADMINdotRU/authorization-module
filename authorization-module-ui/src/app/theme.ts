@@ -6,6 +6,7 @@ export const appTheme = createTheme({
   components: {
     MuiCssBaseline: {
       styleOverrides: theme => ({
+        html: { scrollbarGutter: "stable" },
         body: { minHeight: "100vh" },
         ...theme.applyStyles("light", {
           body: {

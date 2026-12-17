@@ -1,5 +1,7 @@
 export default {
   common: {
+    saveHint: "Изменения применятся после сохранения",
+    details: "Основные данные",
     back: "Назад",
     create: "Создать",
     save: "Сохранить",
@@ -95,6 +97,10 @@ export default {
       "Пользователь сохранён. Не удалось загрузить фото. Нажмите «Сохранить», чтобы повторить.",
   },
   userForm: {
+    sections: "Разделы карточки пользователя",
+    dataTab: "Данные",
+    createGroupsHint:
+      "Базовая группа users назначается автоматически. Выберите дополнительные группы.",
     newUser: "Новый пользователь",
     backToUsers: "Все пользователи",
     personalTitle: "Личные данные и контакты",
@@ -206,6 +212,11 @@ export default {
     unblock: "Разблокировать",
   },
   ldapServerForm: {
+    settingsTitle: "Параметры сервера",
+    connectionTitle: "Подключение",
+    credentialsTitle: "Учётная запись подключения",
+    searchTitle: "Поиск пользователей",
+
     domain: "Домен",
     baseDn: "Base DN",
     useSsl: "Использовать SSL",

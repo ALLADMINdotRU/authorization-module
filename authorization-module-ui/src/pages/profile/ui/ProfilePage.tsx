@@ -1,11 +1,9 @@
-import ArrowBackIcon from "@mui/icons-material/ArrowBack"
 import BusinessOutlinedIcon from "@mui/icons-material/BusinessOutlined"
 import ContactMailOutlinedIcon from "@mui/icons-material/ContactMailOutlined"
 import {
   Alert,
   Avatar,
   Box,
-  Button,
   Card,
   CardContent,
   CardHeader,
@@ -18,7 +16,6 @@ import {
 import { alpha } from "@mui/material/styles"
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import { Link } from "react-router-dom"
 import { getUserPhotoUrl, type UserProfile } from "../../../entities/user"
 import { useMeQuery } from "../../../features/auth"
 
@@ -262,16 +259,6 @@ export const ProfilePage = () => {
       component="main"
       sx={{ mx: "auto", maxWidth: 960, p: { xs: 2, sm: 3 } }}
     >
-      <Button
-        component={Link}
-        to="/main"
-        startIcon={<ArrowBackIcon />}
-        size="small"
-        sx={{ mb: 1 }}
-      >
-        {t("common.back")}
-      </Button>
-
       {isFetching && (
         <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
           <CircularProgress aria-label={t("common.loading")} />

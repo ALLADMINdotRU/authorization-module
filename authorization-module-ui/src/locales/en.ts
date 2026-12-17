@@ -1,5 +1,7 @@
 export default {
   common: {
+    saveHint: "Changes take effect when saved",
+    details: "Basic details",
     back: "Back",
     create: "Create",
     save: "Save",
@@ -95,6 +97,10 @@ export default {
       "The user was saved, but the photo could not be uploaded. Select Save to retry.",
   },
   userForm: {
+    sections: "User form sections",
+    dataTab: "Details",
+    createGroupsHint:
+      "The users group is assigned automatically. Select any additional groups.",
     newUser: "New user",
     backToUsers: "All users",
     personalTitle: "Personal details & contacts",
@@ -206,6 +212,11 @@ export default {
     unblock: "Unblock",
   },
   ldapServerForm: {
+    settingsTitle: "Server settings",
+    connectionTitle: "Connection",
+    credentialsTitle: "Bind credentials",
+    searchTitle: "User search",
+
     domain: "Domain",
     baseDn: "Base DN",
     useSsl: "Use SSL",

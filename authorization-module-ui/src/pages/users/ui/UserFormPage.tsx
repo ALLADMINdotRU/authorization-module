@@ -1,12 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import type { SubmitEvent } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
-import ArrowBackOutlined from "@mui/icons-material/ArrowBackOutlined"
 import BusinessOutlined from "@mui/icons-material/BusinessOutlined"
 import GroupsOutlined from "@mui/icons-material/GroupsOutlined"
 import LockOutlined from "@mui/icons-material/LockOutlined"
 import PersonOutlineOutlined from "@mui/icons-material/PersonOutlineOutlined"
-import SaveOutlined from "@mui/icons-material/SaveOutlined"
 import {
   Alert,
   Box,
@@ -17,9 +15,10 @@ import {
   CircularProgress,
   Divider,
   FormControlLabel,
-  Paper,
   Stack,
   Switch,
+  Tab,
+  Tabs,
   TextField,
   Typography,
 } from "@mui/material"
@@ -39,11 +38,17 @@ import {
   useUploadUserPhotoMutation,
 } from "../../../entities/user"
 import type { UserCreate, UserUpdate } from "../../../entities/user"
-import { isForbiddenError } from "../../../shared/api/baseApi"
+import {
+  getApiErrorDetail,
+  isForbiddenError,
+} from "../../../shared/api/baseApi"
 import { SaveErrorAlert } from "../../../shared/ui/save-error-alert"
 import { UserPhotoField } from "./UserPhotoField"
 import { UserGroupsField } from "./UserGroupsField"
-import { UserFormSection } from "./UserFormSection"
+import {
+  FormSection as UserFormSection,
+  FormActions,
+} from "../../../shared/ui/form"
 
 const fieldGrid = {
   display: "grid",
@@ -97,11 +102,13 @@ const toNullable = (value?: string | null) =>
 const UserForm = ({ id }: { id?: string }) => {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const [activeTab, setActiveTab] = useState(0)
+  const tabsId = useId()
   const isEdit = id !== undefined
   const userId = isEdit ? Number(id) : undefined
 
   const userQuery = useGetUserQuery(userId ?? skipToken)
-  const groupsQuery = useListUserGroupOptionsQuery(undefined, { skip: !isEdit })
+  const groupsQuery = useListUserGroupOptionsQuery(undefined)
   const accessQuery = useListUsersQuery(
     isEdit ? skipToken : { include_deleted: false, limit: 1 },
     { refetchOnMountOrArgChange: true },
@@ -113,12 +120,21 @@ const UserForm = ({ id }: { id?: string }) => {
   const [uploadPhoto] = useUploadUserPhotoMutation()
   const [photo, setPhoto] = useState<Blob>()
   const [submitError, setSubmitError] = useState<"save" | "photo">()
+  const [submitErrorDetail, setSubmitErrorDetail] = useState<string>()
   const [selection, setSelection] = useState<Set<number>>()
-  const assignedIds = new Set(user?.groups?.map(group => group.id))
-  const groupIds = selection ?? assignedIds
+  const defaultGroups = isEdit
+    ? []
+    : (groupsQuery.currentData ?? []).filter(
+        group => group.is_builtin && group.name === "users",
+      )
+  const defaultGroupIds = new Set(defaultGroups.map(group => group.id))
+  const assignedIds = new Set(
+    (isEdit ? user?.groups : defaultGroups)?.map(group => group.id),
+  )
+  const groupIds = new Set([...(selection ?? assignedIds), ...defaultGroupIds])
   const savedUser = useRef<{
     id: number
-    data: UserCreate
+    data: Omit<UserCreate, "group_ids">
     groupIds: Set<number>
   }>(undefined)
 
@@ -129,10 +145,12 @@ const UserForm = ({ id }: { id?: string }) => {
     register,
     handleSubmit,
     reset,
+    setFocus,
     formState: { errors, dirtyFields, isSubmitting },
   } = useForm<UserFormValues>({
     resolver: zodResolver(schema),
     defaultValues,
+    shouldFocusError: false,
   })
 
   const authMethod = useWatch({ control, name: "auth_method" })
@@ -168,7 +186,7 @@ const UserForm = ({ id }: { id?: string }) => {
   }, [user, reset])
 
   const onSubmit = async (values: UserFormValues) => {
-    const data: UserCreate = {
+    const data: Omit<UserCreate, "group_ids"> = {
       username: values.username.trim(),
       password: toNullable(values.password),
       email: toNullable(values.email),
@@ -185,11 +203,19 @@ const UserForm = ({ id }: { id?: string }) => {
 
     const previousSave = savedUser.current
     let savedId = previousSave?.id ?? userId
+    let savedGroupIds = groupIds
     try {
       if (savedId === undefined) {
-        savedId = (await createUser(data).unwrap()).id
+        const created = await createUser({
+          ...data,
+          ...(selection ? { group_ids: Array.from(groupIds) } : {}),
+        }).unwrap()
+        savedId = created.id
+        savedGroupIds = new Set(
+          created.groups?.map(group => group.id) ?? groupIds,
+        )
       } else {
-        const fields = Object.keys(data) as (keyof UserCreate)[]
+        const fields = Object.keys(data) as (keyof typeof data)[]
         const changedFields = fields.filter(key =>
           previousSave
             ? previousSave.data[key] !== data[key]
@@ -201,17 +227,24 @@ const UserForm = ({ id }: { id?: string }) => {
         const original = previousSave?.groupIds ?? assignedIds
         if (
           selection &&
-          (selection.size !== original.size ||
-            Array.from(selection).some(groupId => !original.has(groupId)))
+          (groupIds.size !== original.size ||
+            Array.from(groupIds).some(groupId => !original.has(groupId)))
         ) {
-          patch.group_ids = Array.from(selection)
+          patch.group_ids = Array.from(groupIds)
         }
         if (Object.keys(patch).length) {
           await updateUser({ id: savedId, data: patch }).unwrap()
         }
       }
-      savedUser.current = { id: savedId, data, groupIds }
-    } catch {
+      savedUser.current = { id: savedId, data, groupIds: savedGroupIds }
+    } catch (error) {
+      setSubmitErrorDetail(
+        getApiErrorDetail(
+          typeof error === "object" && error !== null && "data" in error
+            ? error.data
+            : undefined,
+        ),
+      )
       setSubmitError("save")
       return
     }
@@ -233,7 +266,16 @@ const UserForm = ({ id }: { id?: string }) => {
 
   const handleFormSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!isSubmitting) void handleSubmit(onSubmit)(event)
+    if (!isSubmitting)
+      void handleSubmit(onSubmit, formErrors => {
+        setActiveTab(0)
+        const field = Object.keys(formErrors)[0] as
+          keyof UserFormValues | undefined
+        if (field)
+          requestAnimationFrame(() => {
+            setFocus(field)
+          })
+      })(event)
   }
 
   const isLdap = isEdit && user?.auth_method !== "local"
@@ -261,6 +303,41 @@ const UserForm = ({ id }: { id?: string }) => {
     )
   }
 
+  const groupsSection = (
+    <UserFormSection
+      title={t("userForm.accessTitle")}
+      icon={<GroupsOutlined />}
+      action={
+        isEdit ? (
+          <Chip
+            size="small"
+            label={t("userForm.selectedGroups", {
+              count: groupIds.size,
+            })}
+            sx={{ fontSize: "0.75rem" }}
+          />
+        ) : undefined
+      }
+    >
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        {t(isEdit ? "userForm.groupsHint" : "userForm.createGroupsHint")}
+      </Typography>
+      <UserGroupsField
+        assigned={user?.groups ?? defaultGroups}
+        options={groupsQuery.currentData}
+        error={groupsQuery.error}
+        onRetry={() => {
+          void groupsQuery.refetch()
+        }}
+        selected={groupIds}
+        onChange={setSelection}
+        disabled={isSubmitting}
+        layout="list"
+        lockedIds={isEdit ? undefined : defaultGroupIds}
+      />
+    </UserFormSection>
+  )
+
   return (
     <Box
       sx={{
@@ -270,24 +347,46 @@ const UserForm = ({ id }: { id?: string }) => {
         p: { xs: 1.5, sm: 3, lg: 4 },
       }}
     >
-      <Button
-        component={Link}
-        to="/users"
-        startIcon={<ArrowBackOutlined fontSize="small" />}
-        size="small"
-        sx={{ mb: 2, px: 0.5, textTransform: "none", color: "text.secondary" }}
-      >
-        {t("userForm.backToUsers")}
-      </Button>
       <Box
         component="form"
         autoComplete="off"
+        noValidate
         onSubmit={handleFormSubmit}
         sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}
       >
+        <Card variant="outlined" sx={{ borderRadius: 3 }}>
+          <Tabs
+            value={activeTab}
+            onChange={(_, value: number) => {
+              setActiveTab(value)
+            }}
+            aria-label={t("userForm.sections")}
+          >
+            <Tab
+              id={`${tabsId}-data-tab`}
+              aria-controls={`${tabsId}-data-panel`}
+              label={t("userForm.dataTab")}
+              icon={<PersonOutlineOutlined />}
+              iconPosition="start"
+              sx={{ textTransform: "none", minHeight: 56 }}
+            />
+            <Tab
+              id={`${tabsId}-groups-tab`}
+              aria-controls={`${tabsId}-groups-panel`}
+              label={t("userForm.groups")}
+              icon={<GroupsOutlined />}
+              iconPosition="start"
+              sx={{ textTransform: "none", minHeight: 56 }}
+            />
+          </Tabs>
+        </Card>
         <Box
+          role="tabpanel"
+          id={`${tabsId}-data-panel`}
+          aria-labelledby={`${tabsId}-data-tab`}
+          hidden={activeTab !== 0}
           sx={{
-            display: "grid",
+            display: activeTab !== 0 ? "none" : "grid",
             gridTemplateColumns: {
               xs: "minmax(0, 1fr)",
               lg: "280px minmax(0, 1fr)",
@@ -484,121 +583,36 @@ const UserForm = ({ id }: { id?: string }) => {
                 />
               </Box>
             </UserFormSection>
-            {(!isEdit || user?.groups !== undefined) && (
-              <UserFormSection
-                title={t("userForm.accessTitle")}
-                icon={<GroupsOutlined />}
-                action={
-                  isEdit ? (
-                    <Chip
-                      size="small"
-                      label={t("userForm.selectedGroups", {
-                        count: groupIds.size,
-                      })}
-                      sx={{ fontSize: "0.75rem" }}
-                    />
-                  ) : undefined
-                }
-              >
-                {user?.groups ? (
-                  <>
-                    <Typography
-                      variant="body2"
-                      color="text.secondary"
-                      sx={{ mb: 2 }}
-                    >
-                      {t("userForm.groupsHint")}
-                    </Typography>
-                    <UserGroupsField
-                      assigned={user.groups}
-                      options={groupsQuery.currentData}
-                      error={groupsQuery.error}
-                      onRetry={() => {
-                        void groupsQuery.refetch()
-                      }}
-                      selected={groupIds}
-                      onChange={setSelection}
-                      disabled={isSubmitting}
-                    />
-                  </>
-                ) : (
-                  <Alert severity="info" sx={{ borderRadius: 2 }}>
-                    {t("userForm.defaultGroupHint")}
-                  </Alert>
-                )}
-              </UserFormSection>
-            )}
           </Stack>
         </Box>
-        <Paper
-          variant="outlined"
-          sx={{
-            position: "sticky",
-            bottom: { xs: 8, sm: 16 },
-            zIndex: 2,
-            p: { xs: 1.5, sm: 2 },
-            borderRadius: 3,
-            boxShadow: 2,
-          }}
+        <Box
+          role="tabpanel"
+          id={`${tabsId}-groups-panel`}
+          aria-labelledby={`${tabsId}-groups-tab`}
+          hidden={activeTab !== 1}
         >
-          <Stack
-            direction="row"
-            spacing={2}
-            sx={{ alignItems: "center", justifyContent: "space-between" }}
-          >
-            <Typography
-              variant="body2"
-              color="text.secondary"
-              sx={{ display: { xs: "none", sm: "block" } }}
-            >
-              {t(hasChanges ? "userForm.unsavedChanges" : "userForm.saveHint")}
-            </Typography>
-            <Stack
-              direction="row"
-              spacing={1.5}
-              sx={{ ml: "auto", width: { xs: "100%", sm: "auto" } }}
-            >
-              <Button
-                component={Link}
-                to="/users"
-                disabled={isSubmitting}
-                sx={{ textTransform: "none", borderRadius: 2 }}
-              >
-                {t("common.back")}
-              </Button>
-              <Button
-                type="submit"
-                variant="contained"
-                disableElevation
-                disabled={isSubmitting}
-                startIcon={
-                  isSubmitting ? (
-                    <CircularProgress size={16} color="inherit" aria-hidden />
-                  ) : (
-                    <SaveOutlined />
-                  )
-                }
-                sx={{
-                  textTransform: "none",
-                  borderRadius: 2,
-                  px: 2.5,
-                  flex: { xs: 1, sm: "initial" },
-                }}
-              >
-                {t("common.save")}
-              </Button>
-            </Stack>
-          </Stack>
+          {groupsSection}
+        </Box>
+        <FormActions
+          backTo="/users"
+          saving={isSubmitting}
+          hint={t(hasChanges ? "userForm.unsavedChanges" : "common.saveHint")}
+        >
           {submitError && (
             <Box sx={{ mt: 1.5 }}>
               <SaveErrorAlert>
-                {submitError === "photo"
-                  ? t("userPhoto.uploadError")
-                  : undefined}
+                {submitError === "photo" ? (
+                  t("userPhoto.uploadError")
+                ) : (
+                  <>
+                    <Box component="span">{t("common.saveError")}</Box>
+                    {submitErrorDetail && <>: {submitErrorDetail}</>}
+                  </>
+                )}
               </SaveErrorAlert>
             </Box>
           )}
-        </Paper>
+        </FormActions>
       </Box>
     </Box>
   )

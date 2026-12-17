@@ -63,16 +63,20 @@ const openForm = async (failFirstSave = false) => {
     </Provider>,
   )
 
+  fireEvent.click(await screen.findByRole("tab", { name: "Groups" }))
   const current = await screen.findByRole("checkbox", { name: "users" })
   expect(current).toBeChecked()
   const other = screen.getByRole("checkbox", { name: "auditors" })
   expect(other).not.toBeChecked()
   const save = () =>
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
-  const rename = () =>
+  const rename = () => {
+    fireEvent.click(screen.getByRole("tab", { name: "Details" }))
     fireEvent.change(screen.getByRole("textbox", { name: "Full name" }), {
       target: { value: "New name" },
     })
+    fireEvent.click(screen.getByRole("tab", { name: "Groups" }))
+  }
   return { requests, bodies, current, other, save, rename }
 }
 
@@ -110,4 +114,24 @@ it("preserves an explicit empty selection on retry", async () => {
   form.save()
   await screen.findByText("Saved")
   expect(form.bodies).toEqual([{ group_ids: [] }, { group_ids: [] }])
+})
+
+it("preserves edited details and groups across tabs and saves from Details", async () => {
+  const form = await openForm()
+  expect(screen.getByRole("list", { name: "Groups" })).toBeVisible()
+  fireEvent.click(form.other)
+  form.rename()
+  fireEvent.click(screen.getByRole("tab", { name: "Details" }))
+  expect(screen.getByRole("textbox", { name: "Full name" })).toHaveValue(
+    "New name",
+  )
+  expect(
+    screen.queryByRole("checkbox", { name: "auditors" }),
+  ).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole("tab", { name: "Groups" }))
+  expect(screen.getByRole("checkbox", { name: "auditors" })).toBeChecked()
+  fireEvent.click(screen.getByRole("tab", { name: "Details" }))
+  form.save()
+  await screen.findByText("Saved")
+  expect(form.bodies).toEqual([{ full_name: "New name", group_ids: [2, 104] }])
 })

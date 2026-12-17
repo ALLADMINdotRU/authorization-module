@@ -171,8 +171,13 @@ export const RolePermissionsEditor = ({
   }
 
   return (
-    <TableContainer component={Paper} variant="outlined">
+    <TableContainer
+      component={Paper}
+      variant="outlined"
+      sx={{ maxHeight: 520, borderRadius: 2 }}
+    >
       <Table
+        stickyHeader
         size="small"
         aria-label={t("permissions.roleTitle")}
         sx={{ tableLayout: "fixed" }}

@@ -1,9 +1,14 @@
+import type { ReactNode } from "react"
+import AdminPanelSettingsOutlined from "@mui/icons-material/AdminPanelSettingsOutlined"
+import PeopleOutlined from "@mui/icons-material/PeopleOutlined"
+import { FormSection } from "../../../shared/ui/form"
 import { useState } from "react"
 import {
   Alert,
   Box,
   Button,
   Checkbox,
+  Chip,
   FormControlLabel,
   FormGroup,
   Pagination,
@@ -26,6 +31,7 @@ type SelectionProps = {
 
 const AssignmentPicker = ({
   title,
+  icon,
   assigned,
   options,
   selected,
@@ -39,6 +45,7 @@ const AssignmentPicker = ({
   onRetry,
 }: SelectionProps & {
   title: string
+  icon: ReactNode
   assigned: Option[]
   options: Option[]
   page: number
@@ -53,76 +60,92 @@ const AssignmentPicker = ({
     [...assigned, ...options].map(option => [option.id, option]),
   )
   return (
-    <Box
-      component="fieldset"
-      disabled={disabled}
-      sx={{
-        m: 0,
-        p: 2,
-        minWidth: 0,
-        border: 1,
-        borderColor: "divider",
-        borderRadius: 1,
-      }}
+    <FormSection
+      title={title}
+      icon={icon}
+      action={
+        <Chip
+          size="small"
+          label={t("userForm.selectedGroups", { count: selected.size })}
+        />
+      }
     >
-      <Typography component="legend">
-        {title} ({selected.size})
-      </Typography>
-      <ListProgress isFetching={loading} />
-      {error && (
-        <Alert
-          severity="error"
-          action={
-            <Button color="inherit" onClick={onRetry}>
-              {t("userForm.retry")}
-            </Button>
-          }
-        >
-          {getApiErrorDetail("data" in error ? error.data : undefined) ??
-            t("groups.optionsLoadError")}
-        </Alert>
-      )}
-      <Box sx={{ maxHeight: 300, overflowY: "auto" }}>
-        <FormGroup>
-          {Array.from(choices.values(), option => (
-            <FormControlLabel
-              key={option.id}
-              label={option.label}
-              title={option.description ?? undefined}
-              sx={{ overflowWrap: "anywhere" }}
-              control={
-                <Checkbox
-                  disabled={disabled}
-                  checked={selected.has(option.id)}
-                  onChange={(_, checked) => {
-                    const next = new Set(selected)
-                    if (checked) next.add(option.id)
-                    else next.delete(option.id)
-                    onChange(next)
-                  }}
-                />
-              }
-            />
-          ))}
-        </FormGroup>
-        {!loading && !error && choices.size === 0 && (
-          <Typography color="text.secondary">
-            {t("groups.noOptions")}
-          </Typography>
+      <Box
+        component="fieldset"
+        aria-label={title}
+        disabled={disabled}
+        sx={{ m: 0, p: 0, minWidth: 0, border: 0 }}
+      >
+        <ListProgress isFetching={loading} />
+        {error && (
+          <Alert
+            severity="error"
+            action={
+              <Button color="inherit" onClick={onRetry}>
+                {t("userForm.retry")}
+              </Button>
+            }
+          >
+            {getApiErrorDetail("data" in error ? error.data : undefined) ??
+              t("groups.optionsLoadError")}
+          </Alert>
+        )}
+        <Box sx={{ maxHeight: 300, overflowY: "auto" }}>
+          <FormGroup sx={{ gap: 1 }}>
+            {Array.from(choices.values(), option => (
+              <FormControlLabel
+                key={option.id}
+                label={option.label}
+                title={option.description ?? undefined}
+                sx={{
+                  m: 0,
+                  border: 1,
+                  borderColor: selected.has(option.id)
+                    ? "primary.main"
+                    : "divider",
+                  borderRadius: 2,
+                  pr: 1,
+                  bgcolor: selected.has(option.id)
+                    ? "action.selected"
+                    : "transparent",
+                  overflowWrap: "anywhere",
+                  "&:hover": { bgcolor: "action.hover" },
+                }}
+                control={
+                  <Checkbox
+                    size="small"
+                    disabled={disabled}
+                    checked={selected.has(option.id)}
+                    onChange={(_, checked) => {
+                      const next = new Set(selected)
+                      if (checked) next.add(option.id)
+                      else next.delete(option.id)
+                      onChange(next)
+                    }}
+                  />
+                }
+              />
+            ))}
+          </FormGroup>
+          {!loading && !error && choices.size === 0 && (
+            <Typography color="text.secondary">
+              {t("groups.noOptions")}
+            </Typography>
+          )}
+        </Box>
+        {pages > 1 && (
+          <Pagination
+            sx={{ mt: 1 }}
+            count={pages}
+            page={page}
+            onChange={(_, value) => {
+              onPageChange(value)
+            }}
+            disabled={disabled || loading}
+          />
         )}
       </Box>
-      {pages > 1 && (
-        <Pagination
-          sx={{ mt: 1 }}
-          count={pages}
-          page={page}
-          onChange={(_, value) => {
-            onPageChange(value)
-          }}
-          disabled={disabled || loading}
-        />
-      )}
-    </Box>
+    </FormSection>
   )
 }
 
@@ -147,6 +170,7 @@ export const GroupRolesPicker = ({
     <AssignmentPicker
       {...props}
       title={t("groups.roles")}
+      icon={<AdminPanelSettingsOutlined />}
       assigned={assigned.map(toOption)}
       options={(query.currentData?.items ?? []).map(toOption)}
       page={page}
@@ -183,6 +207,7 @@ export const GroupUsersPicker = ({
     <AssignmentPicker
       {...props}
       title={t("groups.members")}
+      icon={<PeopleOutlined />}
       assigned={assigned.map(toOption)}
       options={(query.currentData?.items ?? []).map(toOption)}
       page={page}

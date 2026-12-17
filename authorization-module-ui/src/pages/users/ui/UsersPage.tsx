@@ -30,6 +30,8 @@ import {
 } from "@mui/material"
 import { Link } from "react-router-dom"
 import { useTranslation } from "react-i18next"
+import { useAppDispatch } from "../../../app/hooks"
+import { showNotification } from "../../../shared/notifications"
 import {
   getUserPhotoUrl,
   useDeleteUserMutation,
@@ -133,6 +135,7 @@ const UserActions = ({
 
 export const UsersPage = () => {
   const { t, i18n } = useTranslation()
+  const dispatch = useAppDispatch()
   const [showDeleted, setShowDeleted] = useState(false)
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(20)
@@ -153,7 +156,6 @@ export const UsersPage = () => {
   const [deleteUser, { isLoading: isDeleting }] = useDeleteUserMutation()
   const [restoreUser, { isLoading: isRestoring }] = useRestoreUserMutation()
   const [userToDelete, setUserToDelete] = useState<User | null>(null)
-  const [deleteError, setDeleteError] = useState(false)
   const [restoreError, setRestoreError] = useState(false)
   const data = error
     ? undefined
@@ -192,25 +194,44 @@ export const UsersPage = () => {
   }
 
   const openDeleteDialog = (user: User) => {
-    setDeleteError(false)
     setUserToDelete(user)
   }
 
   const closeDeleteDialog = () => {
-    setDeleteError(false)
     setUserToDelete(null)
   }
 
   const handleDelete = async () => {
-    if (!userToDelete) {
+    if (!userToDelete || isDeleting) {
       return
     }
-    setDeleteError(false)
+    const id = userToDelete.id
+    closeDeleteDialog()
     try {
-      await deleteUser(userToDelete.id).unwrap()
-      setUserToDelete(null)
-    } catch {
-      setDeleteError(true)
+      await deleteUser(id).unwrap()
+    } catch (error) {
+      const detail = getApiErrorDetail(
+        typeof error === "object" && error !== null && "data" in error
+          ? error.data
+          : undefined,
+      )
+      const status =
+        typeof error === "object" && error !== null && "status" in error
+          ? error.status
+          : undefined
+      // The API layer already notifies for 403 and for 400 with a detail.
+      if (
+        !isForbiddenError(error) &&
+        status !== 401 &&
+        !(status === 400 && detail)
+      ) {
+        dispatch(
+          showNotification({
+            message: detail ?? t("users.deleteError"),
+            severity: "error",
+          }),
+        )
+      }
     }
   }
 
@@ -461,11 +482,6 @@ export const UsersPage = () => {
               username: userToDelete?.username ?? "",
             })}
           </DialogContentText>
-          {deleteError && (
-            <Typography color="error" sx={{ mt: 1 }}>
-              {t("users.deleteError")}
-            </Typography>
-          )}
         </DialogContent>
         <DialogActions>
           <Button onClick={closeDeleteDialog}>{t("common.cancel")}</Button>

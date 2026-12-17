@@ -22,6 +22,8 @@ type Props = {
   selected: Set<number>
   onChange: (selection: Set<number>) => void
   disabled: boolean
+  layout?: "grid" | "list"
+  lockedIds?: Set<number>
 }
 
 export const UserGroupsField = ({
@@ -32,6 +34,8 @@ export const UserGroupsField = ({
   selected,
   onChange,
   disabled,
+  lockedIds,
+  layout = "grid",
 }: Props) => {
   const { t } = useTranslation()
   const groups = new Map(
@@ -63,14 +67,20 @@ export const UserGroupsField = ({
         <Typography color="text.secondary">{t("userForm.noGroups")}</Typography>
       ) : (
         <FormGroup
+          role={layout === "list" ? "list" : undefined}
+          aria-label={layout === "list" ? t("userForm.groups") : undefined}
+          tabIndex={layout === "list" ? 0 : undefined}
           sx={{
             display: "grid",
-            gridTemplateColumns: {
-              xs: "minmax(0, 1fr)",
-              sm: "repeat(2, minmax(0, 1fr))",
-            },
-            gap: 1,
-            maxHeight: 280,
+            gridTemplateColumns:
+              layout === "list"
+                ? "minmax(0, 1fr)"
+                : {
+                    xs: "minmax(0, 1fr)",
+                    sm: "repeat(2, minmax(0, 1fr))",
+                  },
+            gap: layout === "list" ? 0 : 1,
+            maxHeight: layout === "list" ? 420 : 280,
             overflowY: "auto",
             p: 0.5,
             m: -0.5,
@@ -79,6 +89,7 @@ export const UserGroupsField = ({
           {Array.from(groups.values(), group => (
             <FormControlLabel
               key={group.id}
+              role={layout === "list" ? "listitem" : undefined}
               disableTypography
               label={
                 <Box
@@ -135,11 +146,12 @@ export const UserGroupsField = ({
               sx={{
                 m: 0,
                 pr: 1.5,
-                border: 1,
+                border: layout === "list" ? 0 : 1,
+                borderBottom: 1,
                 borderColor: selected.has(group.id)
                   ? "primary.main"
                   : "divider",
-                borderRadius: 2,
+                borderRadius: layout === "list" ? 0 : 2,
                 bgcolor: selected.has(group.id)
                   ? "action.selected"
                   : "transparent",
@@ -156,7 +168,7 @@ export const UserGroupsField = ({
                 <Checkbox
                   size="small"
                   slotProps={{ input: { "aria-label": group.name } }}
-                  disabled={disabled}
+                  disabled={disabled || lockedIds?.has(group.id)}
                   checked={selected.has(group.id)}
                   onChange={(_, checked) => {
                     const next = new Set(selected)

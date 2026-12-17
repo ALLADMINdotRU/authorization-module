@@ -1,9 +1,23 @@
+import GroupsOutlined from "@mui/icons-material/GroupsOutlined"
+import {
+  FormLayout,
+  FormSection,
+  FormActions,
+  formColumns,
+} from "../../../shared/ui/form"
 import { useRef, useState } from "react"
 import type { SubmitEvent } from "react"
-import { Alert, Box, Button, CircularProgress, TextField } from "@mui/material"
+import {
+  Alert,
+  Box,
+  Button,
+  CircularProgress,
+  TextField,
+  Stack,
+} from "@mui/material"
 import { skipToken } from "@reduxjs/toolkit/query"
 import { useTranslation } from "react-i18next"
-import { Link, useNavigate, useParams } from "react-router-dom"
+import { useNavigate, useParams } from "react-router-dom"
 import {
   useCreateGroupMutation,
   useGetGroupQuery,
@@ -108,79 +122,74 @@ const GroupForm = ({
   }
 
   return (
-    <Box sx={{ p: 2 }}>
-      <Box
-        component="form"
-        onSubmit={event => {
-          void onSubmit(event)
-        }}
-        sx={{ display: "grid", gap: 2, maxWidth: 900, mx: "auto" }}
-      >
-        {group?.is_builtin && (
-          <Alert severity="info">{t("groups.builtinHint")}</Alert>
-        )}
-        <TextField
-          label={t("groups.name")}
-          value={name}
-          onChange={event => {
-            setName(event.target.value)
-          }}
-          required
-          disabled={isSaving || group?.is_builtin}
-          error={name.length > 0 && !name.trim()}
-          helperText={
-            name.length > 0 && !name.trim()
-              ? t("roleForm.nameRequired")
-              : undefined
-          }
-        />
-        <TextField
-          label={t("groups.description")}
-          value={description}
-          onChange={event => {
-            setDescription(event.target.value)
-          }}
-          multiline
-          minRows={2}
-          disabled={isSaving}
-        />
-        <GroupRolesPicker
-          assigned={roles}
-          selected={roleIds}
-          onChange={setRoleIds}
-          disabled={isSaving}
-        />
-        <GroupUsersPicker
-          assigned={users}
-          selected={userIds}
-          onChange={setUserIds}
-          disabled={isSaving}
-        />
+    <FormLayout
+      onSubmit={event => {
+        void onSubmit(event)
+      }}
+    >
+      <Box sx={formColumns}>
+        <FormSection title={t("common.details")} icon={<GroupsOutlined />}>
+          <Stack spacing={2}>
+            {group?.is_builtin && (
+              <Alert severity="info" sx={{ borderRadius: 2 }}>
+                {t("groups.builtinHint")}
+              </Alert>
+            )}
+            <TextField
+              size="small"
+              fullWidth
+              label={t("groups.name")}
+              value={name}
+              onChange={event => {
+                setName(event.target.value)
+              }}
+              required
+              disabled={isSaving || group?.is_builtin}
+              error={name.length > 0 && !name.trim()}
+              helperText={
+                name.length > 0 && !name.trim()
+                  ? t("roleForm.nameRequired")
+                  : undefined
+              }
+            />
+            <TextField
+              size="small"
+              fullWidth
+              label={t("groups.description")}
+              value={description}
+              onChange={event => {
+                setDescription(event.target.value)
+              }}
+              multiline
+              minRows={3}
+              disabled={isSaving}
+            />
+          </Stack>
+        </FormSection>
+        <Stack spacing={2.5} sx={{ minWidth: 0 }}>
+          <GroupRolesPicker
+            assigned={roles}
+            selected={roleIds}
+            onChange={setRoleIds}
+            disabled={isSaving}
+          />
+          <GroupUsersPicker
+            assigned={users}
+            selected={userIds}
+            onChange={setUserIds}
+            disabled={isSaving}
+          />
+        </Stack>
+      </Box>
+      <FormActions backTo="/groups" saving={isSaving} disabled={!name.trim()}>
         {error && (
           <SaveErrorAlert>
             {savedPart && <>{t("groups.partialSave")} </>}
             {error}
           </SaveErrorAlert>
         )}
-        <Box sx={{ display: "flex", gap: 2 }}>
-          <Button
-            type="submit"
-            variant="contained"
-            disabled={isSaving || !name.trim()}
-          >
-            {t("common.save")}
-          </Button>
-          <Button
-            component={Link}
-            to="/groups"
-            variant="outlined"
-            disabled={isSaving}
-          >
-            {t("common.back")}
-          </Button>
-        </Box>
-      </Box>
-    </Box>
+      </FormActions>
+    </FormLayout>
   )
 }
 
