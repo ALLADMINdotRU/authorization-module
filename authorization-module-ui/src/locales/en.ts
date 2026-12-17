@@ -1,5 +1,7 @@
 export default {
   common: {
+    saveHint: "Changes take effect when saved",
+    details: "Basic details",
     back: "Back",
     create: "Create",
     save: "Save",
@@ -208,6 +210,11 @@ export default {
     unblock: "Unblock",
   },
   ldapServerForm: {
+    settingsTitle: "Server settings",
+    connectionTitle: "Connection",
+    credentialsTitle: "Bind credentials",
+    searchTitle: "User search",
+
     domain: "Domain",
     baseDn: "Base DN",
     useSsl: "Use SSL",

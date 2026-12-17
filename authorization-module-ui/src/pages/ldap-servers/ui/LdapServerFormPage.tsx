@@ -1,17 +1,28 @@
+import DnsOutlined from "@mui/icons-material/DnsOutlined"
+import LockOutlined from "@mui/icons-material/LockOutlined"
+import SearchOutlined from "@mui/icons-material/SearchOutlined"
+import TuneOutlined from "@mui/icons-material/TuneOutlined"
+import {
+  FormLayout,
+  FormSection,
+  FormActions,
+  formColumns,
+  formFields,
+} from "../../../shared/ui/form"
 import { useEffect, useMemo, useState } from "react"
 import type { SubmitEvent } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import {
   Box,
-  Button,
   CircularProgress,
   FormControlLabel,
   Switch,
+  Stack,
   TextField,
 } from "@mui/material"
 import { skipToken } from "@reduxjs/toolkit/query"
 import { Controller, useForm } from "react-hook-form"
-import { Link, useNavigate, useParams } from "react-router-dom"
+import { useNavigate, useParams } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 import { z } from "zod"
 import type { TFunction } from "i18next"
@@ -162,129 +173,194 @@ export const LdapServerFormPage = () => {
   }
 
   return (
-    <Box sx={{ p: 2 }}>
-      <Box
-        component="form"
-        onSubmit={handleFormSubmit}
-        sx={{
-          display: "grid",
-          gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))" },
-          gap: 2,
-          maxWidth: 900,
-          mx: "auto",
-        }}
-      >
-        <TextField
-          label={t("ldapServers.name")}
-          {...register("name")}
-          error={!!errors.name}
-          helperText={errors.name?.message}
-          required
-        />
-        <TextField
-          label={t("ldapServers.host")}
-          {...register("host")}
-          error={!!errors.host}
-          helperText={errors.host?.message}
-          required
-        />
-        <TextField
-          label={t("ldapServers.port")}
-          type="number"
-          {...register("port", { valueAsNumber: true })}
-          error={!!errors.port}
-          helperText={errors.port?.message}
-        />
-        <TextField label={t("ldapServerForm.domain")} {...register("domain")} />
-        <TextField
-          label={t("ldapServerForm.baseDn")}
-          {...register("base_dn")}
-        />
-        <TextField
-          label={t("ldapServerForm.bindUsername")}
-          {...register("bind_username")}
-        />
-        <TextField
-          label={t("ldapServerForm.bindPassword")}
-          type="password"
-          {...register("bind_password")}
-          helperText={
-            isEdit ? t("ldapServerForm.passwordKeepEmpty") : undefined
-          }
-        />
-        <TextField
-          label={t("ldapServerForm.searchFilter")}
-          {...register("search_filter")}
-        />
-        <TextField
-          label={t("ldapServers.priority")}
-          type="number"
-          {...register("priority", { valueAsNumber: true })}
-          error={!!errors.priority}
-          helperText={errors.priority?.message}
-        />
-        <Controller
-          name="use_ssl"
-          control={control}
-          render={({ field }) => (
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={field.value}
-                  onChange={event => {
-                    field.onChange(event.target.checked)
-                  }}
-                />
-              }
-              label={t("ldapServerForm.useSsl")}
+    <FormLayout onSubmit={handleFormSubmit}>
+      <Box sx={formColumns}>
+        <FormSection
+          title={t("ldapServerForm.settingsTitle")}
+          icon={<TuneOutlined />}
+        >
+          {" "}
+          <Stack spacing={2}>
+            <TextField
+              size="small"
+              fullWidth
+              disabled={isSubmitting}
+              label={t("ldapServers.name")}
+              {...register("name")}
+              required
+              error={!!errors.name}
+              helperText={errors.name?.message}
             />
-          )}
-        />
-        <Controller
-          name="is_active"
-          control={control}
-          render={({ field }) => (
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={field.value}
-                  onChange={event => {
-                    field.onChange(event.target.checked)
-                  }}
-                />
-              }
-              label={t("common.active")}
+            <TextField
+              size="small"
+              fullWidth
+              disabled={isSubmitting}
+              label={t("ldapServers.priority")}
+              {...register("priority", { valueAsNumber: true })}
+              type="number"
+              error={!!errors.priority}
+              helperText={errors.priority?.message}
             />
-          )}
-        />
-        <Controller
-          name="auto_login_enabled"
-          control={control}
-          render={({ field }) => (
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={field.value}
-                  onChange={event => {
-                    field.onChange(event.target.checked)
-                  }}
+            <Controller
+              name="is_active"
+              control={control}
+              render={({ field }) => (
+                <FormControlLabel
+                  labelPlacement="start"
+                  sx={{ m: 0, width: "100%", justifyContent: "space-between" }}
+                  label={t("common.active")}
+                  control={
+                    <Switch
+                      disabled={isSubmitting}
+                      checked={field.value}
+                      onChange={event => {
+                        field.onChange(event.target.checked)
+                      }}
+                    />
+                  }
                 />
-              }
-              label={t("ldapServerForm.autoLogin")}
+              )}
             />
-          )}
-        />
-
-        <Box sx={{ display: "flex", gap: 2, gridColumn: "1 / -1" }}>
-          <Button type="submit" variant="contained" disabled={isSubmitting}>
-            {t("common.save")}
-          </Button>
-          <Button component={Link} to="/ldap-servers" variant="outlined">
-            {t("common.back")}
-          </Button>
-        </Box>
-        {submitError && <SaveErrorAlert />}
+            <Controller
+              name="auto_login_enabled"
+              control={control}
+              render={({ field }) => (
+                <FormControlLabel
+                  labelPlacement="start"
+                  sx={{ m: 0, width: "100%", justifyContent: "space-between" }}
+                  label={t("ldapServerForm.autoLogin")}
+                  control={
+                    <Switch
+                      disabled={isSubmitting}
+                      checked={field.value}
+                      onChange={event => {
+                        field.onChange(event.target.checked)
+                      }}
+                    />
+                  }
+                />
+              )}
+            />
+          </Stack>
+        </FormSection>
+        <Stack spacing={2.5} sx={{ minWidth: 0 }}>
+          <FormSection
+            title={t("ldapServerForm.connectionTitle")}
+            icon={<DnsOutlined />}
+          >
+            {" "}
+            <Box sx={formFields}>
+              <TextField
+                size="small"
+                fullWidth
+                disabled={isSubmitting}
+                label={t("ldapServers.host")}
+                {...register("host")}
+                required
+                error={!!errors.host}
+                helperText={errors.host?.message}
+                sx={{ gridColumn: "1 / -1" }}
+              />
+              <TextField
+                size="small"
+                fullWidth
+                disabled={isSubmitting}
+                label={t("ldapServers.port")}
+                {...register("port", { valueAsNumber: true })}
+                type="number"
+                error={!!errors.port}
+                helperText={errors.port?.message}
+              />
+              <TextField
+                size="small"
+                fullWidth
+                disabled={isSubmitting}
+                label={t("ldapServerForm.domain")}
+                {...register("domain")}
+              />
+              <Box sx={{ gridColumn: "1 / -1" }}>
+                <Controller
+                  name="use_ssl"
+                  control={control}
+                  render={({ field }) => (
+                    <FormControlLabel
+                      labelPlacement="start"
+                      sx={{
+                        m: 0,
+                        width: "100%",
+                        justifyContent: "space-between",
+                      }}
+                      label={t("ldapServerForm.useSsl")}
+                      control={
+                        <Switch
+                          disabled={isSubmitting}
+                          checked={field.value}
+                          onChange={event => {
+                            field.onChange(event.target.checked)
+                          }}
+                        />
+                      }
+                    />
+                  )}
+                />
+              </Box>
+            </Box>
+          </FormSection>
+          <FormSection
+            title={t("ldapServerForm.credentialsTitle")}
+            icon={<LockOutlined />}
+          >
+            {" "}
+            <Box sx={formFields}>
+              <TextField
+                size="small"
+                fullWidth
+                disabled={isSubmitting}
+                label={t("ldapServerForm.bindUsername")}
+                {...register("bind_username")}
+                autoComplete="off"
+              />
+              <TextField
+                size="small"
+                fullWidth
+                disabled={isSubmitting}
+                label={t("ldapServerForm.bindPassword")}
+                {...register("bind_password")}
+                type="password"
+                autoComplete="new-password"
+                helperText={
+                  isEdit ? t("ldapServerForm.passwordKeepEmpty") : undefined
+                }
+              />
+            </Box>
+          </FormSection>
+          <FormSection
+            title={t("ldapServerForm.searchTitle")}
+            icon={<SearchOutlined />}
+          >
+            {" "}
+            <Stack spacing={2}>
+              <TextField
+                size="small"
+                fullWidth
+                disabled={isSubmitting}
+                label={t("ldapServerForm.baseDn")}
+                {...register("base_dn")}
+              />
+              <TextField
+                size="small"
+                fullWidth
+                disabled={isSubmitting}
+                label={t("ldapServerForm.searchFilter")}
+                {...register("search_filter")}
+              />
+            </Stack>
+          </FormSection>
+        </Stack>
       </Box>
-    </Box>
+      <FormActions backTo="/ldap-servers" saving={isSubmitting}>
+        {submitError && <SaveErrorAlert />}
+      </FormActions>
+    </FormLayout>
   )
 }

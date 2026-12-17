@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { SubmitEvent } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
-import ArrowBackOutlined from "@mui/icons-material/ArrowBackOutlined"
 import BusinessOutlined from "@mui/icons-material/BusinessOutlined"
 import GroupsOutlined from "@mui/icons-material/GroupsOutlined"
 import LockOutlined from "@mui/icons-material/LockOutlined"
 import PersonOutlineOutlined from "@mui/icons-material/PersonOutlineOutlined"
-import SaveOutlined from "@mui/icons-material/SaveOutlined"
 import {
   Alert,
   Box,
@@ -17,7 +15,6 @@ import {
   CircularProgress,
   Divider,
   FormControlLabel,
-  Paper,
   Stack,
   Switch,
   TextField,
@@ -46,7 +43,10 @@ import {
 import { SaveErrorAlert } from "../../../shared/ui/save-error-alert"
 import { UserPhotoField } from "./UserPhotoField"
 import { UserGroupsField } from "./UserGroupsField"
-import { UserFormSection } from "./UserFormSection"
+import {
+  FormSection as UserFormSection,
+  FormActions,
+} from "../../../shared/ui/form"
 
 const fieldGrid = {
   display: "grid",
@@ -297,15 +297,6 @@ const UserForm = ({ id }: { id?: string }) => {
         p: { xs: 1.5, sm: 3, lg: 4 },
       }}
     >
-      <Button
-        component={Link}
-        to="/users"
-        startIcon={<ArrowBackOutlined fontSize="small" />}
-        size="small"
-        sx={{ mb: 2, px: 0.5, textTransform: "none", color: "text.secondary" }}
-      >
-        {t("userForm.backToUsers")}
-      </Button>
       <Box
         component="form"
         autoComplete="off"
@@ -554,65 +545,11 @@ const UserForm = ({ id }: { id?: string }) => {
             )}
           </Stack>
         </Box>
-        <Paper
-          variant="outlined"
-          sx={{
-            position: "sticky",
-            bottom: { xs: 8, sm: 16 },
-            zIndex: 2,
-            p: { xs: 1.5, sm: 2 },
-            borderRadius: 3,
-            boxShadow: 2,
-          }}
+        <FormActions
+          backTo="/users"
+          saving={isSubmitting}
+          hint={t(hasChanges ? "userForm.unsavedChanges" : "common.saveHint")}
         >
-          <Stack
-            direction="row"
-            spacing={2}
-            sx={{ alignItems: "center", justifyContent: "space-between" }}
-          >
-            <Typography
-              variant="body2"
-              color="text.secondary"
-              sx={{ display: { xs: "none", sm: "block" } }}
-            >
-              {t(hasChanges ? "userForm.unsavedChanges" : "userForm.saveHint")}
-            </Typography>
-            <Stack
-              direction="row"
-              spacing={1.5}
-              sx={{ ml: "auto", width: { xs: "100%", sm: "auto" } }}
-            >
-              <Button
-                component={Link}
-                to="/users"
-                disabled={isSubmitting}
-                sx={{ textTransform: "none", borderRadius: 2 }}
-              >
-                {t("common.back")}
-              </Button>
-              <Button
-                type="submit"
-                variant="contained"
-                disableElevation
-                disabled={isSubmitting}
-                startIcon={
-                  isSubmitting ? (
-                    <CircularProgress size={16} color="inherit" aria-hidden />
-                  ) : (
-                    <SaveOutlined />
-                  )
-                }
-                sx={{
-                  textTransform: "none",
-                  borderRadius: 2,
-                  px: 2.5,
-                  flex: { xs: 1, sm: "initial" },
-                }}
-              >
-                {t("common.save")}
-              </Button>
-            </Stack>
-          </Stack>
           {submitError && (
             <Box sx={{ mt: 1.5 }}>
               <SaveErrorAlert>
@@ -627,7 +564,7 @@ const UserForm = ({ id }: { id?: string }) => {
               </SaveErrorAlert>
             </Box>
           )}
-        </Paper>
+        </FormActions>
       </Box>
     </Box>
   )

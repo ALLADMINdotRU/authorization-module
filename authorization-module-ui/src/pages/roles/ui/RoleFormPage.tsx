@@ -1,17 +1,25 @@
+import BadgeOutlined from "@mui/icons-material/BadgeOutlined"
+import SecurityOutlined from "@mui/icons-material/SecurityOutlined"
+import {
+  FormLayout,
+  FormSection,
+  FormActions,
+  formColumns,
+} from "../../../shared/ui/form"
 import { useMemo, useState } from "react"
 import type { SubmitEvent } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import {
   Alert,
   Box,
-  Button,
   CircularProgress,
+  Stack,
   TextField,
   Typography,
 } from "@mui/material"
 import { skipToken } from "@reduxjs/toolkit/query"
 import { Controller, useForm } from "react-hook-form"
-import { Link, useNavigate, useParams } from "react-router-dom"
+import { useNavigate, useParams } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 import { z } from "zod"
 import type { TFunction } from "i18next"
@@ -93,83 +101,70 @@ const RoleForm = ({ role }: { role?: Role }) => {
   }
 
   return (
-    <Box sx={{ p: 2 }}>
-      <Box
-        component="form"
-        onSubmit={handleFormSubmit}
-        sx={{
-          display: "grid",
-          gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))" },
-          gap: 2,
-          maxWidth: 900,
-          mx: "auto",
-        }}
-      >
-        <TextField
-          label={t("roles.name")}
-          {...register("name")}
-          error={!!errors.name}
-          helperText={errors.name?.message}
-          required
-        />
-        <TextField
-          label={t("roles.description")}
-          {...register("description")}
-          multiline
-          minRows={2}
-          sx={{ gridColumn: "1 / -1" }}
-        />
-
-        <Box component="section" sx={{ gridColumn: "1 / -1", mt: 2 }}>
+    <FormLayout onSubmit={handleFormSubmit}>
+      <Box sx={formColumns}>
+        <FormSection title={t("common.details")} icon={<BadgeOutlined />}>
+          <Stack spacing={2}>
+            <TextField
+              size="small"
+              fullWidth
+              label={t("roles.name")}
+              {...register("name")}
+              error={!!errors.name}
+              helperText={errors.name?.message}
+              required
+              disabled={isSubmitting}
+            />
+            <TextField
+              size="small"
+              fullWidth
+              label={t("roles.description")}
+              {...register("description")}
+              multiline
+              minRows={3}
+              disabled={isSubmitting}
+            />
+          </Stack>
+        </FormSection>
+        <FormSection
+          title={t("permissions.roleTitle")}
+          icon={<SecurityOutlined />}
+        >
           {isAdminRole ? (
-            <Typography>{t("permissions.adminHasAll")}</Typography>
-          ) : (
-            <>
-              <Typography component="h2" variant="h6" sx={{ mb: 2 }}>
-                {t("permissions.roleTitle")}
-              </Typography>
-              {permissions ? (
-                <Controller
-                  control={control}
-                  name="permissions"
-                  render={({ field }) => (
-                    <RolePermissionsEditor
-                      names={[
-                        ...permissions.map(permission => permission.name),
-                        ...(role?.permissions ?? []),
-                      ]}
-                      value={field.value}
-                      onChange={field.onChange}
-                      disabled={isSubmitting}
-                    />
-                  )}
+            <Alert severity="info" sx={{ borderRadius: 2 }}>
+              {t("permissions.adminHasAll")}
+            </Alert>
+          ) : permissions ? (
+            <Controller
+              control={control}
+              name="permissions"
+              render={({ field }) => (
+                <RolePermissionsEditor
+                  names={[
+                    ...permissions.map(permission => permission.name),
+                    ...(role?.permissions ?? []),
+                  ]}
+                  value={field.value}
+                  onChange={field.onChange}
+                  disabled={isSubmitting}
                 />
-              ) : permissionsError ? (
-                <Alert severity="error">
-                  {getApiErrorDetail(
-                    "data" in permissionsError
-                      ? permissionsError.data
-                      : undefined,
-                  ) ?? t("permissions.loadError")}
-                </Alert>
-              ) : (
-                <ListProgress isFetching />
               )}
-            </>
+            />
+          ) : permissionsError ? (
+            <Alert severity="error">
+              {getApiErrorDetail(
+                "data" in permissionsError ? permissionsError.data : undefined,
+              ) ?? t("permissions.loadError")}
+            </Alert>
+          ) : (
+            <ListProgress isFetching />
           )}
-        </Box>
-
-        <Box sx={{ display: "flex", gap: 2, gridColumn: "1 / -1" }}>
-          <Button type="submit" variant="contained" disabled={!canSubmit}>
-            {t("common.save")}
-          </Button>
-          <Button component={Link} to="/roles" variant="outlined">
-            {t("common.back")}
-          </Button>
-        </Box>
-        {submitError && <SaveErrorAlert />}
+        </FormSection>
       </Box>
-    </Box>
+      <FormActions backTo="/roles" saving={isSubmitting} disabled={!canSubmit}>
+        {submitError && <SaveErrorAlert />}
+      </FormActions>
+    </FormLayout>
   )
 }
 

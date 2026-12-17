@@ -1,5 +1,12 @@
 import { createTheme, ThemeProvider } from "@mui/material"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import { Provider } from "react-redux"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -51,6 +58,63 @@ const renderList = (
 
   return fetchMock
 }
+
+describe.each([false, true])("user deletion (mobile: %s)", isMobile => {
+  it.each([
+    {
+      status: 400,
+      detail: "Cannot delete your own account",
+      message: "Cannot delete your own account",
+    },
+    { status: 403, detail: "Forbidden", message: "Insufficient permissions" },
+    {
+      status: 503,
+      detail: "Service unavailable",
+      message: "Service unavailable",
+    },
+    { status: 500, detail: undefined, message: "Failed to delete user" },
+  ])(
+    "closes before the response and shows one notification for $status",
+    async ({ status, detail, message }) => {
+      const fetchMock = renderList(
+        <UsersPage />,
+        Response.json({
+          items: [{ id: 7, username: "test.user", is_active: true }],
+          total: 1,
+          page: 1,
+          limit: 20,
+          pages: 1,
+        }),
+        isMobile,
+      )
+      let finish!: (response: Response) => void
+      fetchMock.mockImplementationOnce(
+        () =>
+          new Promise<Response>(resolve => {
+            finish = resolve
+          }),
+      )
+      fireEvent.click(await screen.findByRole("button", { name: "Delete" }))
+      const dialog = await screen.findByRole("dialog")
+      fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }))
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+      )
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledTimes(2)
+      })
+      const request = fetchMock.mock.calls[1][0] as Request
+      expect(request.method).toBe("DELETE")
+      expect(new URL(request.url).pathname).toBe("/auth/admin/rest/users/7")
+      finish(Response.json({ detail }, { status }))
+      expect(await screen.findByRole("alert")).toHaveTextContent(message)
+      expect(screen.getAllByRole("alert")).toHaveLength(1)
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+      expect(screen.getByRole("link", { name: "Edit" })).toBeInTheDocument()
+    },
+  )
+})
 
 describe.each([
   {

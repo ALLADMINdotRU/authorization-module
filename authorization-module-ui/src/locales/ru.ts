@@ -1,5 +1,7 @@
 export default {
   common: {
+    saveHint: "Изменения применятся после сохранения",
+    details: "Основные данные",
     back: "Назад",
     create: "Создать",
     save: "Сохранить",
@@ -208,6 +210,11 @@ export default {
     unblock: "Разблокировать",
   },
   ldapServerForm: {
+    settingsTitle: "Параметры сервера",
+    connectionTitle: "Подключение",
+    credentialsTitle: "Учётная запись подключения",
+    searchTitle: "Поиск пользователей",
+
     domain: "Домен",
     baseDn: "Base DN",
     useSsl: "Использовать SSL",

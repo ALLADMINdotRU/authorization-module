@@ -3,7 +3,7 @@ import { useId } from "react"
 import { Avatar, Card, CardContent, CardHeader } from "@mui/material"
 import { alpha } from "@mui/material/styles"
 
-export const UserFormSection = ({
+export const FormSection = ({
   title,
   icon,
   action,
