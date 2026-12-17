@@ -10,3 +10,6 @@
 """
 
 MODULE_NAME = "auth"
+
+# Имя встроенного администратора (создаётся seed-ом); его нельзя удалить
+BUILTIN_ADMIN_USERNAME = "admin"

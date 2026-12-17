@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from .models import User, Role, Group
+from .constants import BUILTIN_ADMIN_USERNAME
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +88,7 @@ async def seed_defaults(db: AsyncSession):
     # Загружаем admin с группами и их ролями (цепочка selectinload)
     result = await db.execute(
         select(User)
-        .where(User.username == "admin")
+        .where(User.username == BUILTIN_ADMIN_USERNAME)
         .options(selectinload(User.groups).selectinload(Group.roles))
     )
     admin = result.scalar_one_or_none()
@@ -98,7 +99,7 @@ async def seed_defaults(db: AsyncSession):
     if not admin:
         # Админа нет — создаём
         admin = User(
-            username="admin",
+            username=BUILTIN_ADMIN_USERNAME,
             email="admin@localhost",
             full_name="Администратор",
             auth_method="local",

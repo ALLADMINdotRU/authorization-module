@@ -120,7 +120,14 @@ async def update_user(user_id: int, data: UserUpdate, db: AsyncSession = Depends
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_user(user_id: int, db: AsyncSession = Depends(get_db), admin: User = Depends(admin_required)):
-    """Мягкое удаление пользователя."""
+    """
+    Мягкое удаление пользователя.
+
+    Запреты (400):
+    - cannot_delete_self — нельзя удалить себя;
+    - cannot_delete_builtin_admin — нельзя удалить встроенного 'admin';
+    - cannot_delete_last_admin — нельзя удалить последнего активного админа.
+    """
     user = await user_service.get_user_by_id(db, user_id)
     if not user:
         raise UserNotFound(user_id)
@@ -143,7 +150,7 @@ async def restore_user(user_id: int, db: AsyncSession = Depends(get_db), _admin:
     # Защита: нельзя «восстановить» пользователя, который не был удалён.
     # Иначе restore() сбросил бы is_active и случайно разблокировал активного.
     if not user.is_deleted:
-        raise UserNotFound(user_id)
+        raise UserNotDeleted(user_id)
 
     await user_service.restore_user(db, user)
     # Перечитываем через get_user_by_id, чтобы вернуть пользователя с загруженными группами

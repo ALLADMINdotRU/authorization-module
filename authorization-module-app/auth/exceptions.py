@@ -130,6 +130,40 @@ class UserNotDeleted(AuthError):
         )
 
 
+# ═══════════════════════════════════════════════════════════════
+# ОШИБКИ УДАЛЕНИЯ ПОЛЬЗОВАТЕЛЯ (защита администраторов)
+# ═══════════════════════════════════════════════════════════════
+
+class CannotDeleteSelf(AuthError):
+    """Нельзя удалить собственную учётную запись."""
+    def __init__(self):
+        super().__init__(
+            detail="Нельзя удалить собственную учётную запись",
+            status_code=400,
+            code="cannot_delete_self",
+        )
+
+
+class CannotDeleteBuiltinAdmin(AuthError):
+    """Нельзя удалить встроенного администратора."""
+    def __init__(self, username: str):
+        super().__init__(
+            detail=f"Нельзя удалить встроенного администратора '{username}'",
+            status_code=400,
+            code="cannot_delete_builtin_admin",
+        )
+
+
+class CannotDeleteLastAdmin(AuthError):
+    """Нельзя удалить последнего активного администратора."""
+    def __init__(self):
+        super().__init__(
+            detail="Нельзя удалить последнего активного администратора",
+            status_code=400,
+            code="cannot_delete_last_admin",
+        )
+
+
 class PhotoNotFound(AuthError):
     """Фото пользователя не найдено."""
     def __init__(self):

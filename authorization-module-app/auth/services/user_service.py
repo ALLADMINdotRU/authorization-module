@@ -11,8 +11,15 @@ from sqlalchemy.exc import IntegrityError                                       
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..models import User, Group
-from ..exceptions import UserAlreadyExists, GroupNotFound
+from ..constants import BUILTIN_ADMIN_USERNAME
+from ..models import User, Group, Role
+from ..exceptions import (
+    UserAlreadyExists,
+    GroupNotFound,
+    CannotDeleteSelf,
+    CannotDeleteBuiltinAdmin,
+    CannotDeleteLastAdmin,
+)
 
 logger = logging.getLogger(__name__)                                            # логгер этого модуля ("auth.services.user_service")
 
@@ -221,11 +228,50 @@ async def delete_user(db: AsyncSession, user: User, deleted_by_user_id: int) -> 
     - deleted_by = id того, кто удалил
     - is_active = False (деактивируем)
 
+    Защита от опасных удалений:
+    - нельзя удалить самого себя;
+    - нельзя удалить встроенного администратора (username == "admin");
+    - нельзя удалить последнего активного администратора.
+
     Args:
         db: сессия БД
-        user: объект User для удаления
+        user: объект User для удаления (с загруженными группами и ролями)
         deleted_by_user_id: id администратора, который удаляет (для аудита)
+
+    Raises:
+        CannotDeleteSelf: попытка удалить собственную учётную запись
+        CannotDeleteBuiltinAdmin: попытка удалить встроенного администратора
+        CannotDeleteLastAdmin: попытка удалить последнего активного администратора
     """
+    # ── 1. Нельзя удалить самого себя ──
+    if user.id == deleted_by_user_id:
+        logger.warning("Админ id=%s попытался удалить собственную учётную запись", deleted_by_user_id)
+        raise CannotDeleteSelf()
+
+    # ── 2. Встроенный администратор (username == "admin") защищён ──
+    if user.username == BUILTIN_ADMIN_USERNAME:
+        logger.warning("Попытка удалить встроенного администратора '%s'", user.username)
+        raise CannotDeleteBuiltinAdmin(user.username)
+
+    # ── 3. Нельзя удалить последнего активного администратора ──
+    # user.is_admin() требует загруженных groups->roles (роутер грузит их в get_user_by_id)
+    if user.is_admin():
+        other_admins = (await db.execute(
+            select(func.count(func.distinct(User.id)))
+            .select_from(User)
+            .join(User.groups)
+            .join(Group.roles)
+            .where(
+                Role.name == "admin",
+                User.id != user.id,
+                ~User.is_deleted,
+                User.is_active,
+            )
+        )).scalar() or 0
+        if other_admins == 0:
+            logger.warning("Попытка удалить последнего активного администратора '%s'", user.username)
+            raise CannotDeleteLastAdmin()
+
     # soft_delete — метод модели User (см. models.py)
     # он сам проставляет все флаги
     user.soft_delete(deleted_by_user_id)
