@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { Provider } from "react-redux"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -66,6 +66,7 @@ it("creates the user and chosen groups in one POST using all catalog pages", asy
   fireEvent.change(await screen.findByRole("textbox", { name: "Username" }), {
     target: { value: "new.user" },
   })
+  fireEvent.click(screen.getByRole("tab", { name: "Groups" }))
   const base = await screen.findByRole("checkbox", {
     name: "users",
   })
@@ -87,6 +88,7 @@ it("omits group_ids when no additional groups are selected", async () => {
   fireEvent.change(await screen.findByRole("textbox", { name: "Username" }), {
     target: { value: "basic.user" },
   })
+  fireEvent.click(screen.getByRole("tab", { name: "Groups" }))
   await screen.findByRole("checkbox", { name: "sales" })
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
   await screen.findByText("Saved")
@@ -99,12 +101,15 @@ it("shows the server error and preserves the fields and group selection on retry
   fireEvent.change(await screen.findByRole("textbox", { name: "Username" }), {
     target: { value: "retry.user" },
   })
+  fireEvent.click(screen.getByRole("tab", { name: "Groups" }))
   fireEvent.click(await screen.findByRole("checkbox", { name: "sales" }))
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
   await screen.findByText(/Group not found/)
+  fireEvent.click(screen.getByRole("tab", { name: "Details" }))
   expect(screen.getByRole("textbox", { name: "Username" })).toHaveValue(
     "retry.user",
   )
+  fireEvent.click(screen.getByRole("tab", { name: "Groups" }))
   expect(screen.getByRole("checkbox", { name: "sales" })).toBeChecked()
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
   await screen.findByText("Saved")
@@ -114,8 +119,54 @@ it("shows the server error and preserves the fields and group selection on retry
 
 it("retries catalog loading before allowing additional groups to be selected", async () => {
   openCreate(false, true)
+  fireEvent.click(await screen.findByRole("tab", { name: "Groups" }))
   await screen.findByText("Catalog unavailable")
   fireEvent.click(screen.getByRole("button", { name: "Retry" }))
   expect(await screen.findByRole("checkbox", { name: "users" })).toBeChecked()
   expect(screen.getByRole("checkbox", { name: "sales" })).not.toBeChecked()
+})
+
+it("preserves fields and groups when switching tabs and saves from Details", async () => {
+  const form = openCreate()
+  fireEvent.change(await screen.findByRole("textbox", { name: "Username" }), {
+    target: { value: "tabs.user" },
+  })
+  fireEvent.click(screen.getByRole("tab", { name: "Groups" }))
+  expect(
+    screen.queryByRole("textbox", { name: "Username" }),
+  ).not.toBeInTheDocument()
+  expect(await screen.findByRole("list", { name: "Groups" })).toBeVisible()
+  fireEvent.click(await screen.findByRole("checkbox", { name: "sales" }))
+  fireEvent.click(screen.getByRole("tab", { name: "Details" }))
+  expect(screen.getByRole("textbox", { name: "Username" })).toHaveValue(
+    "tabs.user",
+  )
+  expect(
+    screen.queryByRole("checkbox", { name: "sales" }),
+  ).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole("tab", { name: "Groups" }))
+  expect(screen.getByRole("checkbox", { name: "sales" })).toBeChecked()
+  fireEvent.click(screen.getByRole("tab", { name: "Details" }))
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  await screen.findByText("Saved")
+  expect(form.writes).toHaveLength(1)
+  expect(form.writes[0].body).toMatchObject({
+    username: "tabs.user",
+    group_ids: [2, 104],
+  })
+})
+
+it("returns to Details and focuses an invalid field when saving from Groups", async () => {
+  const form = openCreate()
+  fireEvent.click(await screen.findByRole("tab", { name: "Groups" }))
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  await screen.findByText("Enter username")
+  expect(screen.getByRole("tab", { name: "Details" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  )
+  await waitFor(() => {
+    expect(screen.getByRole("textbox", { name: "Username" })).toHaveFocus()
+  })
+  expect(form.writes).toHaveLength(0)
 })
