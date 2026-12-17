@@ -22,6 +22,7 @@ type Props = {
   selected: Set<number>
   onChange: (selection: Set<number>) => void
   disabled: boolean
+  lockedIds?: Set<number>
 }
 
 export const UserGroupsField = ({
@@ -32,6 +33,7 @@ export const UserGroupsField = ({
   selected,
   onChange,
   disabled,
+  lockedIds,
 }: Props) => {
   const { t } = useTranslation()
   const groups = new Map(
@@ -156,7 +158,7 @@ export const UserGroupsField = ({
                 <Checkbox
                   size="small"
                   slotProps={{ input: { "aria-label": group.name } }}
-                  disabled={disabled}
+                  disabled={disabled || lockedIds?.has(group.id)}
                   checked={selected.has(group.id)}
                   onChange={(_, checked) => {
                     const next = new Set(selected)

@@ -54,7 +54,7 @@ export const userApi = baseApi.injectEndpoints({
       keepUnusedDataFor: 0,
       providesTags: [{ type: "Groups", id: "LIST" }],
     }),
-    createUser: build.mutation<UserProfile, UserCreate>({
+    createUser: build.mutation<User, UserCreate>({
       query: body => ({ url: "/auth/admin/rest/users", method: "POST", body }),
       invalidatesTags: [usersListTag],
     }),

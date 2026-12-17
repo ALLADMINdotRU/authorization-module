@@ -29,6 +29,7 @@ export type User = UserProfile & {
 }
 
 export type UserCreate = {
+  group_ids?: number[] | null
   username: string
   password?: string | null
   email?: string | null
@@ -43,7 +44,9 @@ export type UserCreate = {
   is_active?: boolean
 }
 
-export type UserUpdate = Partial<UserCreate> & { group_ids?: number[] }
+export type UserUpdate = Partial<Omit<UserCreate, "group_ids">> & {
+  group_ids?: number[]
+}
 
 export type UserSortField = Exclude<
   keyof User,

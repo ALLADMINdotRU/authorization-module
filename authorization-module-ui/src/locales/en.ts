@@ -95,6 +95,8 @@ export default {
       "The user was saved, but the photo could not be uploaded. Select Save to retry.",
   },
   userForm: {
+    createGroupsHint:
+      "The users group is assigned automatically. Select any additional groups.",
     newUser: "New user",
     backToUsers: "All users",
     personalTitle: "Personal details & contacts",

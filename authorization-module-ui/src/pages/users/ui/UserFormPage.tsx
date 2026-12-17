@@ -39,7 +39,10 @@ import {
   useUploadUserPhotoMutation,
 } from "../../../entities/user"
 import type { UserCreate, UserUpdate } from "../../../entities/user"
-import { isForbiddenError } from "../../../shared/api/baseApi"
+import {
+  getApiErrorDetail,
+  isForbiddenError,
+} from "../../../shared/api/baseApi"
 import { SaveErrorAlert } from "../../../shared/ui/save-error-alert"
 import { UserPhotoField } from "./UserPhotoField"
 import { UserGroupsField } from "./UserGroupsField"
@@ -101,7 +104,7 @@ const UserForm = ({ id }: { id?: string }) => {
   const userId = isEdit ? Number(id) : undefined
 
   const userQuery = useGetUserQuery(userId ?? skipToken)
-  const groupsQuery = useListUserGroupOptionsQuery(undefined, { skip: !isEdit })
+  const groupsQuery = useListUserGroupOptionsQuery(undefined)
   const accessQuery = useListUsersQuery(
     isEdit ? skipToken : { include_deleted: false, limit: 1 },
     { refetchOnMountOrArgChange: true },
@@ -113,12 +116,21 @@ const UserForm = ({ id }: { id?: string }) => {
   const [uploadPhoto] = useUploadUserPhotoMutation()
   const [photo, setPhoto] = useState<Blob>()
   const [submitError, setSubmitError] = useState<"save" | "photo">()
+  const [submitErrorDetail, setSubmitErrorDetail] = useState<string>()
   const [selection, setSelection] = useState<Set<number>>()
-  const assignedIds = new Set(user?.groups?.map(group => group.id))
-  const groupIds = selection ?? assignedIds
+  const defaultGroups = isEdit
+    ? []
+    : (groupsQuery.currentData ?? []).filter(
+        group => group.is_builtin && group.name === "users",
+      )
+  const defaultGroupIds = new Set(defaultGroups.map(group => group.id))
+  const assignedIds = new Set(
+    (isEdit ? user?.groups : defaultGroups)?.map(group => group.id),
+  )
+  const groupIds = new Set([...(selection ?? assignedIds), ...defaultGroupIds])
   const savedUser = useRef<{
     id: number
-    data: UserCreate
+    data: Omit<UserCreate, "group_ids">
     groupIds: Set<number>
   }>(undefined)
 
@@ -168,7 +180,7 @@ const UserForm = ({ id }: { id?: string }) => {
   }, [user, reset])
 
   const onSubmit = async (values: UserFormValues) => {
-    const data: UserCreate = {
+    const data: Omit<UserCreate, "group_ids"> = {
       username: values.username.trim(),
       password: toNullable(values.password),
       email: toNullable(values.email),
@@ -185,11 +197,19 @@ const UserForm = ({ id }: { id?: string }) => {
 
     const previousSave = savedUser.current
     let savedId = previousSave?.id ?? userId
+    let savedGroupIds = groupIds
     try {
       if (savedId === undefined) {
-        savedId = (await createUser(data).unwrap()).id
+        const created = await createUser({
+          ...data,
+          ...(selection ? { group_ids: Array.from(groupIds) } : {}),
+        }).unwrap()
+        savedId = created.id
+        savedGroupIds = new Set(
+          created.groups?.map(group => group.id) ?? groupIds,
+        )
       } else {
-        const fields = Object.keys(data) as (keyof UserCreate)[]
+        const fields = Object.keys(data) as (keyof typeof data)[]
         const changedFields = fields.filter(key =>
           previousSave
             ? previousSave.data[key] !== data[key]
@@ -201,17 +221,24 @@ const UserForm = ({ id }: { id?: string }) => {
         const original = previousSave?.groupIds ?? assignedIds
         if (
           selection &&
-          (selection.size !== original.size ||
-            Array.from(selection).some(groupId => !original.has(groupId)))
+          (groupIds.size !== original.size ||
+            Array.from(groupIds).some(groupId => !original.has(groupId)))
         ) {
-          patch.group_ids = Array.from(selection)
+          patch.group_ids = Array.from(groupIds)
         }
         if (Object.keys(patch).length) {
           await updateUser({ id: savedId, data: patch }).unwrap()
         }
       }
-      savedUser.current = { id: savedId, data, groupIds }
-    } catch {
+      savedUser.current = { id: savedId, data, groupIds: savedGroupIds }
+    } catch (error) {
+      setSubmitErrorDetail(
+        getApiErrorDetail(
+          typeof error === "object" && error !== null && "data" in error
+            ? error.data
+            : undefined,
+        ),
+      )
       setSubmitError("save")
       return
     }
@@ -500,32 +527,29 @@ const UserForm = ({ id }: { id?: string }) => {
                   ) : undefined
                 }
               >
-                {user?.groups ? (
-                  <>
-                    <Typography
-                      variant="body2"
-                      color="text.secondary"
-                      sx={{ mb: 2 }}
-                    >
-                      {t("userForm.groupsHint")}
-                    </Typography>
-                    <UserGroupsField
-                      assigned={user.groups}
-                      options={groupsQuery.currentData}
-                      error={groupsQuery.error}
-                      onRetry={() => {
-                        void groupsQuery.refetch()
-                      }}
-                      selected={groupIds}
-                      onChange={setSelection}
-                      disabled={isSubmitting}
-                    />
-                  </>
-                ) : (
-                  <Alert severity="info" sx={{ borderRadius: 2 }}>
-                    {t("userForm.defaultGroupHint")}
-                  </Alert>
-                )}
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  sx={{ mb: 2 }}
+                >
+                  {t(
+                    isEdit
+                      ? "userForm.groupsHint"
+                      : "userForm.createGroupsHint",
+                  )}
+                </Typography>
+                <UserGroupsField
+                  assigned={user?.groups ?? defaultGroups}
+                  options={groupsQuery.currentData}
+                  error={groupsQuery.error}
+                  onRetry={() => {
+                    void groupsQuery.refetch()
+                  }}
+                  selected={groupIds}
+                  onChange={setSelection}
+                  disabled={isSubmitting}
+                  lockedIds={isEdit ? undefined : defaultGroupIds}
+                />
               </UserFormSection>
             )}
           </Stack>
@@ -592,9 +616,14 @@ const UserForm = ({ id }: { id?: string }) => {
           {submitError && (
             <Box sx={{ mt: 1.5 }}>
               <SaveErrorAlert>
-                {submitError === "photo"
-                  ? t("userPhoto.uploadError")
-                  : undefined}
+                {submitError === "photo" ? (
+                  t("userPhoto.uploadError")
+                ) : (
+                  <>
+                    <Box component="span">{t("common.saveError")}</Box>
+                    {submitErrorDetail && <>: {submitErrorDetail}</>}
+                  </>
+                )}
               </SaveErrorAlert>
             </Box>
           )}
