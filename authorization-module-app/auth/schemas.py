@@ -113,6 +113,7 @@ class UserCreate(ORMModel):
     position: str | None = None
     auth_method: str = "local"        # 'local' или 'ldap'
     is_active: bool = True
+    group_ids: list[int] | None = None   # выбранные группы; базовая "users" добавляется всегда
 
 
 class UserRead(ORMModel):

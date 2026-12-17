@@ -85,17 +85,75 @@ async def get_user_by_username(db: AsyncSession, username: str) -> User | None:
     return result.scalar_one_or_none()
 
 
-async def create_user(db: AsyncSession, username: str, password: str | None = None, **kwargs) -> User:
+# ═══════════════════════════════════════════════════════════════
+# ЗАГРУЗКА ГРУПП ПО СПИСКУ ID (с проверкой существования)
+# ═══════════════════════════════════════════════════════════════
+async def _get_groups_by_ids(db: AsyncSession, group_ids: list[int]) -> list[Group]:
+    """
+    Загрузить группы по списку id и проверить, что ВСЕ существуют.
+
+    Args:
+        db: сессия БД
+        group_ids: список id групп
+
+    Raises:
+        GroupNotFound: если хотя бы один id не найден в БД
+
+    Returns:
+        список Group (пустой список, если group_ids пуст)
+    """
+    if not group_ids:
+        return []
+
+    result = await db.execute(select(Group).where(Group.id.in_(group_ids)))
+    groups = list(result.scalars().all())
+
+    # Проверяем, что ВСЕ запрошенные id существуют — иначе GroupNotFound(первый отсутствующий)
+    found_ids = {g.id for g in groups}
+    missing = sorted(set(group_ids) - found_ids)
+    if missing:
+        raise GroupNotFound(missing[0])
+
+    return groups
+
+
+async def create_user(
+    db: AsyncSession,
+    username: str,
+    password: str | None = None,
+    group_ids: list[int] | None = None,
+    **kwargs,
+) -> User:
     """
     Создать пользователя.
 
+    Базовое членство: пользователь ВСЕГДА попадает в группу "users".
+    Дополнительно можно назначить выбранные группы (group_ids).
+
+    Args:
+        db: сессия БД
+        username: логин (уникальный)
+        password: пароль (для LDAP-пользователей не нужен)
+        group_ids: список id дополнительных групп (None/[] = только "users")
+        **kwargs: остальные поля пользователя (email, full_name, auth_method, ...)
+
     Raises:
-        ValueError: если пользователь с таким username уже существует
+        UserAlreadyExists: если пользователь с таким username/email уже существует
+        GroupNotFound: если хотя бы один group_id не существует в БД
+
+    Returns:
+        User — созданный пользователь с загруженными группами
     """
     # Проверяем уникальность
     existing = await get_user_by_username(db, username)
     if existing:
         raise UserAlreadyExists(username)
+
+    # Группу "users" и выбранные группы грузим ДО db.add(user):
+    # после auto-flush объект станет постоянным, и обращение к user.groups
+    # вызовет ленивую загрузку → MissingGreenlet в async.
+    default_group = (await db.execute(select(Group).where(Group.name == "users"))).scalar_one_or_none()
+    selected_groups = await _get_groups_by_ids(db, group_ids or [])
 
     # Создаём объект (без пароля — передаётся отдельно)
     user = User(username=username, **kwargs)
@@ -104,12 +162,15 @@ async def create_user(db: AsyncSession, username: str, password: str | None = No
     if password:
         user.set_password(password)
 
-    db.add(user)
+    # Базовая "users" + выбранные группы. Сравниваем по id: ORM-объект из другого
+    # запроса — это другой Python-объект, поэтому `group in groups` не сработает.
+    selected_ids = {g.id for g in selected_groups}
+    groups = list(selected_groups)
+    if default_group and default_group.id not in selected_ids:
+        groups.append(default_group)
+    user.groups = groups
 
-    # Добавляем в группу "users" по умолчанию (если такая группа есть)
-    default_group = (await db.execute(select(Group).where(Group.name == "users"))).scalar_one_or_none()
-    if default_group:
-        user.groups.append(default_group)
+    db.add(user)
         
     try:
         await db.commit()
@@ -119,8 +180,13 @@ async def create_user(db: AsyncSession, username: str, password: str | None = No
         raise UserAlreadyExists(username)
 
     await db.refresh(user)      # refresh — перечитать объект из БД (получить id, created_at)
-    logger.info("Создан пользователь '%s' (id=%s)", username, user.id)
-    return user
+    logger.info(
+        "Создан пользователь '%s' (id=%s), группы: %s",
+        username, user.id, [g.name for g in groups],
+    )
+
+    # Возвращаем пользователя с загруженными группами (нужно для UserAdminRead)
+    return await get_user_by_id(db, user.id) or user
 
 
 async def update_user(db: AsyncSession, user: User, **kwargs) -> User:
@@ -221,15 +287,8 @@ async def set_user_groups(db: AsyncSession, user: User, group_ids: list[int]) ->
     Returns:
         User — пользователь с уже обновлённым списком групп (перечитан из БД)
     """
-    # Выбираем группы по переданному списку id (проверка, что все существуют)
-    result = await db.execute(select(Group).where(Group.id.in_(group_ids)))
-    groups = list(result.scalars().all())
-
-    # Проверяем, что ВСЕ запрошенные id существуют
-    found_ids = {g.id for g in groups}
-    missing = sorted(set(group_ids) - found_ids)
-    if missing:
-        raise GroupNotFound(missing[0])
+    # Загружаем группы и проверяем, что ВСЕ запрошенные id существуют
+    groups = await _get_groups_by_ids(db, group_ids)
 
     # Привязываем эти группы к пользователю (заменяем связь целиком)
     user.groups = groups
