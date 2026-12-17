@@ -97,6 +97,11 @@ async def create_user(db: AsyncSession, username: str, password: str | None = No
     if existing:
         raise UserAlreadyExists(username)
 
+    # Ищем группу "users" ДО создания пользователя.
+    # Если искать ПОСЛЕ db.add(user), авто-flush сделает user постоянным,
+    # и user.groups.append() вызовет ленивую загрузку → MissingGreenlet в async.
+    default_group = (await db.execute(select(Group).where(Group.name == "users"))).scalar_one_or_none()
+
     # Создаём объект (без пароля — передаётся отдельно)
     user = User(username=username, **kwargs)
 
@@ -104,12 +109,11 @@ async def create_user(db: AsyncSession, username: str, password: str | None = No
     if password:
         user.set_password(password)
 
-    db.add(user)
-
-    # Добавляем в группу "users" по умолчанию (если такая группа есть)
-    default_group = (await db.execute(select(Group).where(Group.name == "users"))).scalar_one_or_none()
+    # Добавляем в группу "users" по умолчанию
     if default_group:
         user.groups.append(default_group)
+
+    db.add(user)
         
     try:
         await db.commit()
