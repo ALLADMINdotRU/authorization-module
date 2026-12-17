@@ -69,9 +69,14 @@ async def list_users(
     )
 
 
-@router.post("", response_model=UserRead, status_code=status.HTTP_201_CREATED)
-async def create_user(data: UserCreate, db: AsyncSession = Depends(get_db),  _admin: User = Depends(admin_required)):
-    """Создать пользователя."""
+@router.post("", response_model=UserAdminRead, status_code=status.HTTP_201_CREATED)
+async def create_user(data: UserCreate, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
+    """
+    Создать пользователя.
+
+    В теле можно передать group_ids — выбранные группы; базовая группа "users"
+    назначается всегда. Response — UserAdminRead (с полем groups).
+    """
     return await user_service.create_user(db, **data.model_dump())
 
 
