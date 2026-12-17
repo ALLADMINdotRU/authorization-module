@@ -14,7 +14,8 @@
     "preview": "vite preview",
     "start": "vite",
     "test": "vitest --run",
-    "type-check": "tsc -b --noEmit"
+    "type-check": "tsc -b --noEmit",
+    "dev:mock": "vite --mode mock --port 5174 --strictPort"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx,mjs,cjs}": [
@@ -64,6 +65,7 @@
     "jsdom": "^26.0.0",
     "less": "^4.9.0",
     "lint-staged": "^16.4.0",
+    "msw": "^2.15.0",
     "prettier": "^3.5.3",
     "typescript": "^5.8.2",
     "typescript-eslint": "^8.29.0",
