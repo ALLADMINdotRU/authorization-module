@@ -130,6 +130,9 @@ export default {
     messenger: "Мессенджер",
     authMethod: "Метод авторизации",
     passwordFromAd: "Пароль берётся из AD",
+    generatePassword: "Сгенерировать пароль",
+    showPassword: "Показать пароль",
+    hidePassword: "Скрыть пароль",
     passwordKeepEmpty: "Оставьте пустым, чтобы не менять пароль",
   },
   roles: {

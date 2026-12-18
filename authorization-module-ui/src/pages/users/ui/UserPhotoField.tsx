@@ -1,12 +1,13 @@
 import PhotoCameraOutlinedIcon from "@mui/icons-material/PhotoCameraOutlined"
 import PersonOutlineOutlinedIcon from "@mui/icons-material/PersonOutlineOutlined"
-import { Avatar, Box, Button, Stack, Typography } from "@mui/material"
+import { Avatar, Box, Button, Chip, Stack, Typography } from "@mui/material"
 import { alpha } from "@mui/material/styles"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AvatarCropDialog } from "./AvatarCropDialog"
 
 type UserPhotoFieldProps = {
+  authMethod: string
   displayName: string
   username: string
   photo?: Blob
@@ -17,6 +18,7 @@ type UserPhotoFieldProps = {
 }
 
 export const UserPhotoField = ({
+  authMethod,
   displayName,
   username,
   photo,
@@ -66,6 +68,13 @@ export const UserPhotoField = ({
       >
         {initials || <PersonOutlineOutlinedIcon fontSize="large" />}
       </Avatar>
+      <Chip
+        size="small"
+        variant="outlined"
+        color="primary"
+        label={authMethod}
+        aria-label={`${t("userForm.authMethod")}: ${authMethod}`}
+      />
       <Stack spacing={0.25} sx={{ minWidth: 0, maxWidth: "100%" }}>
         <Typography
           component="h2"

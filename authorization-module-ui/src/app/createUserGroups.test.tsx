@@ -96,6 +96,34 @@ it("omits group_ids when no additional groups are selected", async () => {
   expect(form.writes[0].body).not.toHaveProperty("group_ids")
 })
 
+it("generates a visible password and saves it after hiding and switching tabs", async () => {
+  const form = openCreate()
+  fireEvent.change(await screen.findByRole("textbox", { name: "Username" }), {
+    target: { value: "generated.user" },
+  })
+  fireEvent.click(screen.getByRole("button", { name: "Generate password" }))
+  const password = screen.getByLabelText<HTMLInputElement>("Password")
+  const generated = password.value
+  expect(generated).toHaveLength(8)
+  expect(generated).toMatch(/[a-z]/)
+  expect(generated).toMatch(/[A-Z]/)
+  expect(generated).toMatch(/[0-9]/)
+  expect(generated).toMatch(
+    /^[abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789]+$/,
+  )
+  expect(password).toHaveAttribute("type", "text")
+  expect(
+    password.closest(".MuiFormControl-root")?.querySelector("label"),
+  ).toHaveAttribute("data-shrink", "true")
+  fireEvent.click(screen.getByRole("button", { name: "Hide password" }))
+  expect(password).toHaveAttribute("type", "password")
+  fireEvent.click(screen.getByRole("tab", { name: "Groups" }))
+  await screen.findByRole("checkbox", { name: "sales" })
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  await screen.findByText("Saved")
+  expect(form.writes[0].body.password).toBe(generated)
+})
+
 it("shows the server error and preserves the fields and group selection on retry", async () => {
   const form = openCreate(true)
   fireEvent.change(await screen.findByRole("textbox", { name: "Username" }), {

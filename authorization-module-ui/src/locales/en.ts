@@ -130,6 +130,9 @@ export default {
     messenger: "Messenger",
     authMethod: "Auth method",
     passwordFromAd: "Password is taken from AD",
+    generatePassword: "Generate password",
+    showPassword: "Show password",
+    hidePassword: "Hide password",
     passwordKeepEmpty: "Leave empty to keep the current password",
   },
   roles: {
