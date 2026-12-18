@@ -78,12 +78,21 @@ async def get_all_users(
 
 
 async def get_user_by_id(db: AsyncSession, user_id: int) -> User | None:
-    """Найти пользователя по ID (с подгруженными группами и их ролями)."""
-    return await db.get(
-        User,
-        user_id,
-        options=[selectinload(User.groups).selectinload(Group.roles)],
+    """
+    Найти пользователя по ID (с подгруженными группами и их ролями).
+
+    Важно: используем select + populate_existing, а не db.get.
+    db.get(options=...) игнорирует options, если объект уже есть в identity map
+    сессии (например, после db.refresh()) — связь остаётся недогруженной,
+    и сериализация groups падает с MissingGreenlet.
+    """
+    result = await db.execute(
+        select(User)
+        .where(User.id == user_id)
+        .options(selectinload(User.groups).selectinload(Group.roles))
+        .execution_options(populate_existing=True)
     )
+    return result.scalar_one_or_none()
 
 
 async def get_user_by_username(db: AsyncSession, username: str) -> User | None:
