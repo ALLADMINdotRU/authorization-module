@@ -1,6 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 import type { SubmitEvent } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
+import AutoFixHighOutlined from "@mui/icons-material/AutoFixHighOutlined"
+import VisibilityOutlined from "@mui/icons-material/VisibilityOutlined"
+import VisibilityOffOutlined from "@mui/icons-material/VisibilityOffOutlined"
 import BusinessOutlined from "@mui/icons-material/BusinessOutlined"
 import GroupsOutlined from "@mui/icons-material/GroupsOutlined"
 import LockOutlined from "@mui/icons-material/LockOutlined"
@@ -15,6 +18,9 @@ import {
   CircularProgress,
   Divider,
   FormControlLabel,
+  IconButton,
+  InputAdornment,
+  Tooltip,
   Stack,
   Switch,
   Tab,
@@ -43,6 +49,7 @@ import {
   isForbiddenError,
 } from "../../../shared/api/baseApi"
 import { SaveErrorAlert } from "../../../shared/ui/save-error-alert"
+import { generatePassword } from "./generatePassword"
 import { UserPhotoField } from "./UserPhotoField"
 import { UserGroupsField } from "./UserGroupsField"
 import {
@@ -75,7 +82,6 @@ const buildUserFormSchema = (t: TFunction) =>
     company: z.string(),
     department: z.string(),
     position: z.string(),
-    auth_method: z.string(),
     is_active: z.boolean(),
   })
 
@@ -92,7 +98,6 @@ const defaultValues: UserFormValues = {
   company: "",
   department: "",
   position: "",
-  auth_method: "",
   is_active: true,
 }
 
@@ -103,6 +108,7 @@ const UserForm = ({ id }: { id?: string }) => {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState(0)
+  const [showPassword, setShowPassword] = useState(false)
   const tabsId = useId()
   const isEdit = id !== undefined
   const userId = isEdit ? Number(id) : undefined
@@ -134,7 +140,7 @@ const UserForm = ({ id }: { id?: string }) => {
   const groupIds = new Set([...(selection ?? assignedIds), ...defaultGroupIds])
   const savedUser = useRef<{
     id: number
-    data: Omit<UserCreate, "group_ids">
+    data: Omit<UserCreate, "group_ids" | "auth_method">
     groupIds: Set<number>
   }>(undefined)
 
@@ -146,6 +152,7 @@ const UserForm = ({ id }: { id?: string }) => {
     handleSubmit,
     reset,
     setFocus,
+    setValue,
     formState: { errors, dirtyFields, isSubmitting },
   } = useForm<UserFormValues>({
     resolver: zodResolver(schema),
@@ -153,8 +160,9 @@ const UserForm = ({ id }: { id?: string }) => {
     shouldFocusError: false,
   })
 
-  const authMethod = useWatch({ control, name: "auth_method" })
+  const authMethod = user?.auth_method ?? "local"
   const username = useWatch({ control, name: "username" })
+  const password = useWatch({ control, name: "password" })
   const fullName = useWatch({ control, name: "full_name" })
   const displayName = fullName.trim() || username.trim()
   const hasChanges =
@@ -163,8 +171,7 @@ const UserForm = ({ id }: { id?: string }) => {
     (selection !== undefined &&
       (selection.size !== assignedIds.size ||
         Array.from(selection).some(groupId => !assignedIds.has(groupId))))
-  const canEditPhoto =
-    (authMethod.trim() || (user?.auth_method ?? "local")) === "local"
+  const canEditPhoto = authMethod === "local"
 
   useEffect(() => {
     if (user) {
@@ -179,14 +186,13 @@ const UserForm = ({ id }: { id?: string }) => {
         company: user.company ?? "",
         department: user.department ?? "",
         position: user.position ?? "",
-        auth_method: user.auth_method,
         is_active: user.is_active,
       })
     }
   }, [user, reset])
 
   const onSubmit = async (values: UserFormValues) => {
-    const data: Omit<UserCreate, "group_ids"> = {
+    const data: Omit<UserCreate, "group_ids" | "auth_method"> = {
       username: values.username.trim(),
       password: toNullable(values.password),
       email: toNullable(values.email),
@@ -197,7 +203,6 @@ const UserForm = ({ id }: { id?: string }) => {
       company: toNullable(values.company),
       department: toNullable(values.department),
       position: toNullable(values.position),
-      auth_method: values.auth_method.trim() || undefined,
       is_active: values.is_active,
     }
 
@@ -208,6 +213,7 @@ const UserForm = ({ id }: { id?: string }) => {
       if (savedId === undefined) {
         const created = await createUser({
           ...data,
+          auth_method: "local",
           ...(selection ? { group_ids: Array.from(groupIds) } : {}),
         }).unwrap()
         savedId = created.id
@@ -249,10 +255,7 @@ const UserForm = ({ id }: { id?: string }) => {
       return
     }
 
-    if (
-      photo &&
-      (data.auth_method ?? user?.auth_method ?? "local") === "local"
-    ) {
+    if (photo && canEditPhoto) {
       try {
         await uploadPhoto({ id: savedId, photo }).unwrap()
       } catch {
@@ -410,6 +413,7 @@ const UserForm = ({ id }: { id?: string }) => {
             <Card variant="outlined" sx={{ borderRadius: 3, minWidth: 0 }}>
               <CardContent sx={{ p: 2.5 }}>
                 <UserPhotoField
+                  authMethod={authMethod}
                   displayName={displayName}
                   username={username.trim()}
                   photo={photo}
@@ -472,13 +476,6 @@ const UserForm = ({ id }: { id?: string }) => {
                   disabled={isSubmitting}
                   autoComplete="off"
                 />
-                <TextField
-                  size="small"
-                  fullWidth
-                  label={t("userForm.authMethod")}
-                  {...register("auth_method")}
-                  disabled={isSubmitting}
-                />
                 {isLdap ? (
                   <TextField
                     size="small"
@@ -493,11 +490,70 @@ const UserForm = ({ id }: { id?: string }) => {
                     size="small"
                     fullWidth
                     label={t("common.password")}
-                    type="password"
+                    value={password}
+                    type={showPassword ? "text" : "password"}
+                    slotProps={{
+                      input: {
+                        endAdornment: (
+                          <InputAdornment position="end">
+                            <Tooltip title={t("userForm.generatePassword")}>
+                              <span>
+                                <IconButton
+                                  type="button"
+                                  size="small"
+                                  aria-label={t("userForm.generatePassword")}
+                                  disabled={isSubmitting}
+                                  onClick={() => {
+                                    setValue("password", generatePassword(), {
+                                      shouldDirty: true,
+                                      shouldValidate: true,
+                                    })
+                                    setShowPassword(true)
+                                  }}
+                                >
+                                  <AutoFixHighOutlined fontSize="small" />
+                                </IconButton>
+                              </span>
+                            </Tooltip>
+                            <Tooltip
+                              title={t(
+                                showPassword
+                                  ? "userForm.hidePassword"
+                                  : "userForm.showPassword",
+                              )}
+                            >
+                              <span>
+                                <IconButton
+                                  type="button"
+                                  size="small"
+                                  aria-label={t(
+                                    showPassword
+                                      ? "userForm.hidePassword"
+                                      : "userForm.showPassword",
+                                  )}
+                                  disabled={isSubmitting}
+                                  onClick={() => {
+                                    setShowPassword(value => !value)
+                                  }}
+                                >
+                                  {showPassword ? (
+                                    <VisibilityOffOutlined fontSize="small" />
+                                  ) : (
+                                    <VisibilityOutlined fontSize="small" />
+                                  )}
+                                </IconButton>
+                              </span>
+                            </Tooltip>
+                          </InputAdornment>
+                        ),
+                      },
+                    }}
                     autoComplete="new-password"
                     {...register("password")}
                     helperText={
-                      isEdit ? t("userForm.passwordKeepEmpty") : undefined
+                      isEdit && !password
+                        ? t("userForm.passwordKeepEmpty")
+                        : " "
                     }
                     disabled={isSubmitting}
                   />
