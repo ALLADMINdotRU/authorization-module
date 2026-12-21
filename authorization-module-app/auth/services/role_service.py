@@ -15,8 +15,9 @@ from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..constants import ADMIN_ROLE_NAME
 from ..models import Role
-from ..exceptions import RoleAlreadyExists, RoleInUse
+from ..exceptions import RoleAlreadyExists, RoleBuiltin, RoleInUse
 
 logger = logging.getLogger(__name__)   # логгер "auth.services.role_service"
 
@@ -100,7 +101,23 @@ async def create_role(db: AsyncSession, name: str, description: str | None = Non
 
 
 async def update_role(db: AsyncSession, role: Role, **kwargs) -> Role:
-    """Обновить роль (переданными полями)."""
+    """
+    Обновить роль (переданными полями).
+
+    Системную роль администратора (ADMIN_ROLE_NAME) переименовать нельзя —
+    иначе сломается аксиома «администратор имеет все права» (User.is_admin
+    ищет роль по имени). Описание менять можно.
+
+    Raises:
+        RoleBuiltin: попытка переименовать роль администратора
+        RoleAlreadyExists: новое имя уже занято
+    """
+    # ── Защита роли администратора от переименования ──
+    new_name = kwargs.get("name")
+    if role.name == ADMIN_ROLE_NAME and new_name is not None and new_name != ADMIN_ROLE_NAME:
+        logger.warning("Попытка переименовать роль администратора '%s' → '%s'", role.name, new_name)
+        raise RoleBuiltin(role.name)
+
     for field, value in kwargs.items():
         if hasattr(role, field) and value is not None:                  # проверяем что есть поле и оно заполнено,
             setattr(role, field, value)                                 # то присваиваем новое значение полю объекта
@@ -117,7 +134,20 @@ async def update_role(db: AsyncSession, role: Role, **kwargs) -> Role:
 
 
 async def delete_role(db: AsyncSession, role: Role) -> None:
-    """Удалить роль."""
+    """
+    Удалить роль.
+
+    Роль администратора удалить нельзя — RoleBuiltin.
+
+    Raises:
+        RoleBuiltin: попытка удалить роль администратора
+        RoleInUse: роль ещё назначена группам
+    """
+    # ── Защита роли администратора от удаления ──
+    if role.name == ADMIN_ROLE_NAME:
+        logger.warning("Попытка удалить роль администратора '%s' (id=%s)", role.name, role.id)
+        raise RoleBuiltin(role.name)
+
     try:
         await db.delete(role)
         await db.commit()

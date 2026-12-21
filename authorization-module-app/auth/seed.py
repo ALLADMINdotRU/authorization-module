@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from .models import User, Role, Group
-from .constants import BUILTIN_ADMIN_USERNAME
+from .constants import BUILTIN_ADMIN_USERNAME, ADMIN_ROLE_NAME, ADMIN_GROUP_NAME
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ async def seed_defaults(db: AsyncSession):
     # ШАГ 1. Стандартные роли
     # ═══════════════════════════════════════════════════════════
     default_roles = {
-        "admin": "Администратор системы",
+        ADMIN_ROLE_NAME: "Администратор системы",
         "user": "Обычный пользователь",
     }
 
@@ -57,14 +57,14 @@ async def seed_defaults(db: AsyncSession):
     # ═══════════════════════════════════════════════════════════
     # ШАГ 2. Достаём роли (теперь они точно существуют)
     # ═══════════════════════════════════════════════════════════
-    admin_role = (await db.execute(select(Role).where(Role.name == "admin"))).scalar_one_or_none()
+    admin_role = (await db.execute(select(Role).where(Role.name == ADMIN_ROLE_NAME))).scalar_one_or_none()
     user_role = (await db.execute(select(Role).where(Role.name == "user"))).scalar_one_or_none()
 
     # ═══════════════════════════════════════════════════════════
     # ШАГ 3. Стандартные группы (роль привязываем к группе)
     # ═══════════════════════════════════════════════════════════════
     default_groups = {
-        "admins": ("Администраторы системы", admin_role),
+        ADMIN_GROUP_NAME: ("Администраторы системы", admin_role),
         "users": ("Пользователи системы", user_role),
     }
 
@@ -93,7 +93,7 @@ async def seed_defaults(db: AsyncSession):
     )
     admin = result.scalar_one_or_none()
 
-    admins_group = (await db.execute(select(Group).where(Group.name == "admins"))).scalar_one_or_none()
+    admins_group = (await db.execute(select(Group).where(Group.name == ADMIN_GROUP_NAME))).scalar_one_or_none()
 
 
     if not admin:
@@ -114,9 +114,9 @@ async def seed_defaults(db: AsyncSession):
         logger.info("Создан администратор (admin / admin)")
     else:
         # Админ есть — проверяем, что он в группе admins (по роли admin)
-        if admins_group and not admin.has_role("admin"):
+        if admins_group and not admin.has_role(ADMIN_ROLE_NAME):
             admin.groups.append(admins_group)
-            logger.info("Группа 'admins' добавлена существующему администратору")
+            logger.info("Группа '%s' добавлена существующему администратору", ADMIN_GROUP_NAME)
 
     # ═══════════════════════════════════════════════════════════
     # ШАГ 5. Сохраняем всё

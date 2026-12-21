@@ -35,6 +35,9 @@ from sqlalchemy.orm import (
 # Шифрование LDAP-паролей (своя утилита модуля)
 from .utils.encryption import SimpleEncryptionService
 
+# Константы модуля (имя роли администратора и т.д.)
+from .constants import ADMIN_ROLE_NAME
+
 # ═══════════════════════════════════════════════════════════════
 # BASE — родитель всех моделей МОДУЛЯ
 # ═══════════════════════════════════════════════════════════════
@@ -216,8 +219,8 @@ class User(Base):
         )
 
     def is_admin(self) -> bool:
-        """Является ли администратором?"""
-        return self.has_role("admin")
+        """Является ли администратором? (роль ADMIN_ROLE_NAME)"""
+        return self.has_role(ADMIN_ROLE_NAME)
 
     def has_permission(self, permission_name: str) -> bool:
         """

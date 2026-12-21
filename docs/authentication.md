@@ -188,6 +188,10 @@ admin_required          ← проверяет is_admin() (иначе Forbidden)
 (`.options(selectinload(User.groups).selectinload(Group.roles))`),
 чтобы `is_admin()` не делал ленивых запросов.
 
+> Роль администратора определяется константой `ADMIN_ROLE_NAME` (`auth/constants.py`).
+> Не переименовывать её/группу `admins`/логин `admin` на существующей БД —
+> см. `docs/tech-debt.md`.
+
 ## 11. Cookie-флаги
 
 | Флаг | Значение | Зачем |

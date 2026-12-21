@@ -240,6 +240,13 @@ if self.is_admin():
 - `Role.permissions` у роли `admin` **не заполняется** (список может быть пустым);
 - в `/auth/me` для фронта отдаётся флаг `is_admin: true` (см. ниже).
 
+Имена `admin` (роль, группа `admins`, логин встроенного админа) вынесены в
+`auth/constants.py` (`ADMIN_ROLE_NAME`, `ADMIN_GROUP_NAME`,
+`BUILTIN_ADMIN_USERNAME`) и защищены от переименования/удаления через API.
+⚠️ На **существующей БД** их менять нельзя без миграции данных и правки фронта
+(фронт сравнивает имя роли со строкой `"admin"`) — подробнее в
+`docs/tech-debt.md`.
+
 Middleware `PermissionsMiddleware` (`auth/middleware/permissions.py`) **удалён**:
 сопоставление URL-строки с шаблоном давало баги (`{id}` vs `{user_id}`)
 и fail-open, когда permission не находился.
