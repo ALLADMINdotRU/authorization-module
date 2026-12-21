@@ -316,4 +316,7 @@ class RolePermissions(ORMModel):
 class MeRead(UserRead):
     """Профиль текущего пользователя + его права."""
     permissions: list[str] = []   # ["auth.users.view", "auth.users.create"]
+    # Админ имеет все права по умолчанию (аксиома) — его Role.permissions не заполняется,
+    # поэтому фронт ориентируется на этот флаг (кнопки/разделы показывать все).
+    is_admin: bool = False
 

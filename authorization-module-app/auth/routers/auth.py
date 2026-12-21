@@ -14,6 +14,7 @@ from ..models import User
 from ..schemas import Token, UserRead, MeRead
 from .. import permissions
 from .. import security 
+from ..rbac import public_endpoint
 from ..services import auth_service, refresh_service
 from ..middleware.rate_limit import limiter, get_login_limit
 from ..exceptions import InvalidCredentials, Unauthorized
@@ -25,6 +26,7 @@ router = APIRouter(tags=["auth"])
 # ВХОД — получение JWT-токена
 # ═══════════════════════════════════════════════════════════════
 @router.post("/login")
+@public_endpoint                  # вход доступен без прав (только rate limit)
 @limiter.limit(get_login_limit)   # лимит читается из settings (RATE_LIMIT_LOGIN)
 async def login(
     request: Request,              # обязателен для slowapi
@@ -80,6 +82,7 @@ async def login(
 # Выход → удаляет cookie с токеном.
 # ═══════════════════════════════════════════════════════════════
 @router.post("/logout")
+@public_endpoint
 async def logout(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     """
     Выход → отзываем refresh и удаляем обе cookie.
@@ -99,6 +102,7 @@ async def logout(request: Request, response: Response, db: AsyncSession = Depend
 # Ротация refresh токена 
 # ═══════════════════════════════════════════════════════════════
 @router.post("/refresh")
+@public_endpoint
 async def refresh(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     """
     Обновляет токены по валидному refresh-токену (ротация).
@@ -154,7 +158,8 @@ async def refresh(request: Request, response: Response, db: AsyncSession = Depen
 # ═══════════════════════════════════════════════════════════════
 # ТЕКУЩИЙ ПОЛЬЗОВАТЕЛЬ (профиль)
 # ═══════════════════════════════════════════════════════════════
-@router.get("/me", response_model=UserRead)
+@router.get("/me", response_model=MeRead)
+@public_endpoint   # RBAC не применяется; вход проверяет get_current_active_user
 async def read_me(
     current_user: User = Depends(security.get_current_active_user),
 ):
@@ -162,4 +167,5 @@ async def read_me(
     return MeRead(
         **UserRead.model_validate(current_user).model_dump(),
         permissions=permissions.get_user_permissions(current_user),
+        is_admin=current_user.is_admin(),
     )

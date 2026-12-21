@@ -12,6 +12,7 @@ permissions (с определением namespace, resource, action).
 """
 import logging
 
+from fastapi.routing import APIRoute
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,14 +32,61 @@ METHOD_ACTION = {
     "DELETE": "delete",
 }
 
-# Публичные/служебные эндпоинты — НЕ попадают в права
+# Публичные/служебные эндпоинты — НЕ попадают в права.
+# Эндпоинты модулей помечаются декоратором @public_endpoint (см. ниже),
+# здесь — только корневые/служебные пути, объявленные вне роутеров модулей.
 EXCLUDED_PATHS = {
     "/", "/health", "/docs", "/openapi.json", "/redoc",
-    f"/{MODULE_NAME}/login",
-    f"/{MODULE_NAME}/refresh",
-    f"/{MODULE_NAME}/logout",
-    f"/{MODULE_NAME}/me",
 }
+
+# Атрибут функции-эндпоинта: True = эндпоинт публичный (вне RBAC)
+PUBLIC_ENDPOINT_ATTR = "__rbac_public__"
+
+
+def public_endpoint(func):
+    """
+    Пометить эндпоинт как публичный (не участвует в RBAC).
+
+    Такой эндпоинт:
+    - не попадает в таблицу permissions (автопоиск его пропускает);
+    - не проверяется require_route_permission.
+
+    Важно: декоратор ставить САМЫМ ВЕРХНИМ (сразу под @router.get/post),
+    чтобы флаг оказался на финальной функции-обёртке (например, после
+    @limiter.limit у /login).
+
+    Args:
+        func: функция-эндпоинт
+
+    Returns:
+        та же функция с установленным флагом __rbac_public__
+    """
+    setattr(func, PUBLIC_ENDPOINT_ATTR, True)
+    return func
+
+
+def is_public_endpoint(endpoint) -> bool:
+    """Проверить, помечен ли эндпоинт декоратором @public_endpoint."""
+    return bool(getattr(endpoint, PUBLIC_ENDPOINT_ATTR, False))
+
+
+def build_permission_name(path: str, method: str) -> str:
+    """
+    Полное имя права для маршрута: "namespace.resource.action".
+
+    Единая точка формирования имени: используется и автопоиском
+    (sync_permissions), и проверкой на запросе (require_route_permission),
+    поэтому имена всегда совпадают.
+
+    Args:
+        path: шаблон пути маршрута (например "/auth/admin/rest/users/{user_id}")
+        method: HTTP-метод ("GET", "PATCH", ...)
+
+    Returns:
+        строка права, например "auth.users.edit"
+    """
+    resource, action = classify_path(path, method)
+    return f"{namespace_from_path(path)}.{resource}.{action}"
 
 
 def classify_path(path: str, method: str) -> tuple[str, str]:
@@ -89,12 +137,41 @@ def namespace_from_path(path: str) -> str:
     return segments[0] if segments else "unknown"
 
 
+def _iter_effective_routes(routes):
+    """
+    Пройти по ВСЕМ маршрутам приложения, включая вложенные роутеры.
+
+    В новых версиях FastAPI (0.141+) include_router создаёт
+    "ленивый" _IncludedRouter, у которого есть effective_route_contexts()
+    с полными путями (с префиксами). В старых версиях маршруты
+    уже расплющены в APIRoute внутри app.routes.
+
+    Args:
+        routes: последовательность маршрутов (app.routes или routes роутера)
+
+    Yields:
+        объекты маршрутов (.path_format, .endpoint, .methods)
+    """
+    for route in routes:
+        if hasattr(route, "effective_route_contexts"):
+            # FastAPI 0.141+: ленивый включённый роутер
+            yield from route.effective_route_contexts()
+        elif isinstance(route, APIRoute):
+            yield route
+        elif hasattr(route, "routes"):
+            # Mount / под-приложение
+            yield from _iter_effective_routes(route.routes)
+
+
 def collect_endpoints(app) -> list[dict]:
     """
-    Собрать эндпоинты из OpenAPI-схемы приложения.
+    Собрать эндпоинты приложения для каталога permissions.
 
-    Используем app.openapi(), т.к. он возвращает ПОЛНЫЕ пути всех
-    эндпоинтов (включая вложенные роутеры из include_router).
+    Обходим эффективные маршруты (с полными путями-шаблонами).
+    Пропускаем:
+    - публичные эндпоинты (@public_endpoint);
+    - служебные корневые пути (EXCLUDED_PATHS, /docs*);
+    - HEAD (Starlette добавляет его к GET автоматически).
 
     Args:
         app: экземпляр FastAPI
@@ -103,13 +180,22 @@ def collect_endpoints(app) -> list[dict]:
         list[dict] — список эндпоинтов (namespace, resource, action, method, path)
     """
     endpoints = []
-    schema = app.openapi()
+    for route in _iter_effective_routes(app.routes):
+        path = getattr(route, "path_format", None) or getattr(route, "path", "")
+        if not path:
+            continue
 
-    for path, methods in schema.get("paths", {}).items():
+        # ── Публичные эндпоинты в RBAC не попадают ──
+        if is_public_endpoint(getattr(route, "endpoint", None)):
+            continue
+
+        # ── Служебные пути (корень, health, docs) ──
         if path in EXCLUDED_PATHS or path.startswith("/docs"):
             continue
 
-        for method, _ in methods.items():
+        for method in getattr(route, "methods", None) or []:
+            if method.upper() == "HEAD":
+                continue
             resource, action = classify_path(path, method)
             endpoints.append({
                 "namespace": namespace_from_path(path),

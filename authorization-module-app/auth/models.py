@@ -220,7 +220,15 @@ class User(Base):
         return self.has_role("admin")
 
     def has_permission(self, permission_name: str) -> bool:
-        """Есть ли у пользователя право permission_name (через группы и их роли)?"""
+        """
+        Есть ли у пользователя право permission_name.
+
+        Аксиома: администратор имеет ЛЮБОЕ право (на все эндпоинты по умолчанию),
+        независимо от Role.permissions. Для остальных — объединение прав всех
+        ролей всех групп пользователя.
+        """
+        if self.is_admin():
+            return True
         return any(
             permission_name in (role.permissions or [])
             for group in self.groups

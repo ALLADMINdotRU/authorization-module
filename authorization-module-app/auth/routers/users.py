@@ -2,7 +2,9 @@
 # auth/routers/users.py
 # ═══════════════════════════════════════════════════════════════
 """
-Роуты управления пользователями (только для админов).
+Роуты управления пользователями.
+
+Доступ: права вида auth.users.* (admin проходит всегда).
 """
 
 from fastapi import APIRouter, Depends, status, Query, UploadFile, File
@@ -11,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..deps import get_db
 from ..models import User
 from ..schemas import UserCreate, UserRead, UserAdminRead, UserUpdate, Page, PhotoRead, UserGroupsUpdate, UserGroupsRead
-from ..security import admin_required
+from ..security import get_current_active_user
 from ..services import user_service, photo_service
 from ..exceptions import UserNotFound, UserNotDeleted, InvalidPhoto
 
@@ -29,8 +31,7 @@ async def list_users(
     limit: int = Query(20, ge=1, le=100, description="Размер страницы (1–100)"),
     sort_by: str = Query("id", description="Поле сортировки"),
     sort_order: str = Query("asc", description="Направление сортировки: asc | desc"),
-    db: AsyncSession = Depends(get_db), 
-    _admin: User = Depends(admin_required),
+    db: AsyncSession = Depends(get_db),
     ):
     """
     Список пользователей с пагинацией.
@@ -70,7 +71,7 @@ async def list_users(
 
 
 @router.post("", response_model=UserAdminRead, status_code=status.HTTP_201_CREATED)
-async def create_user(data: UserCreate, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
+async def create_user(data: UserCreate, db: AsyncSession = Depends(get_db)):
     """
     Создать пользователя.
 
@@ -81,7 +82,7 @@ async def create_user(data: UserCreate, db: AsyncSession = Depends(get_db), _adm
 
 
 @router.get("/{user_id}", response_model=UserAdminRead)
-async def get_user(user_id: int, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
+async def get_user(user_id: int, db: AsyncSession = Depends(get_db)):
     """Получить пользователя по ID."""
     user = await user_service.get_user_by_id(db, user_id)
     if not user:
@@ -90,7 +91,7 @@ async def get_user(user_id: int, db: AsyncSession = Depends(get_db), _admin: Use
 
 
 @router.patch("/{user_id}", response_model=UserRead)
-async def update_user(user_id: int, data: UserUpdate, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
+async def update_user(user_id: int, data: UserUpdate, db: AsyncSession = Depends(get_db)):
     """
     Обновить пользователя (частично) + при необходимости его группы.
 
@@ -119,7 +120,7 @@ async def update_user(user_id: int, data: UserUpdate, db: AsyncSession = Depends
 
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_user(user_id: int, db: AsyncSession = Depends(get_db), admin: User = Depends(admin_required)):
+async def delete_user(user_id: int, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_active_user)):
     """
     Мягкое удаление пользователя.
 
@@ -131,7 +132,7 @@ async def delete_user(user_id: int, db: AsyncSession = Depends(get_db), admin: U
     user = await user_service.get_user_by_id(db, user_id)
     if not user:
         raise UserNotFound(user_id)
-    await user_service.delete_user(db, user, admin.id)
+    await user_service.delete_user(db, user, current_user.id)
     return None  # 204 No Content — нет тела ответа
 
 
@@ -139,7 +140,7 @@ async def delete_user(user_id: int, db: AsyncSession = Depends(get_db), admin: U
 # Восстановить удалённого пользователя.
 # ═══════════════════════════════════════════════════════════════
 @router.post("/{user_id}/restore", response_model=UserAdminRead)
-async def restore_user(user_id: int, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
+async def restore_user(user_id: int, db: AsyncSession = Depends(get_db)):
     """
     Только для админов. Возвращает восстановленного пользователя.
     """
@@ -166,7 +167,6 @@ async def upload_photo(
     user_id: int,
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
-    _admin: User = Depends(admin_required),
 ):
     """
     Загрузить фото пользователя (multipart/form-data, поле file).
@@ -191,7 +191,6 @@ async def upload_photo(
 async def delete_photo(
     user_id: int,
     db: AsyncSession = Depends(get_db),
-    _admin: User = Depends(admin_required),
 ):
     """Удалить фото пользователя."""
     user = await user_service.get_user_by_id(db, user_id)
@@ -209,7 +208,6 @@ async def delete_photo(
 async def get_user_groups(
     user_id: int,
     db: AsyncSession = Depends(get_db),
-    _admin: User = Depends(admin_required),
 ):
     """
     Получить список групп пользователя.
@@ -217,7 +215,6 @@ async def get_user_groups(
     Args:
         user_id: id пользователя, чьи группы смотрим
         db: асинхронная сессия БД
-        _admin: доступ только для администраторов
 
     Returns:
         UserGroupsRead — список групп пользователя
@@ -233,7 +230,6 @@ async def assign_groups(
     user_id: int,
     data: UserGroupsUpdate,
     db: AsyncSession = Depends(get_db),
-    _admin: User = Depends(admin_required),
 ):
     """
     Назначить группы пользователю (полная замена набора).
@@ -245,7 +241,6 @@ async def assign_groups(
         user_id: id пользователя, которому назначаем группы
         data: тело запроса с полем group_ids (например {"group_ids": [1, 3]})
         db: асинхронная сессия БД
-        _admin: доступ только для администраторов
 
     Raises:
         UserNotFound: если пользователь не найден

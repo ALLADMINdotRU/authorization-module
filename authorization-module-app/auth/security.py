@@ -122,6 +122,12 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db),
     4. Найти пользователя в БД
     5. Вернуть его (или 401 если что-то не так)
     """
+    # Кэш на время запроса: require_route_permission и сам эндпоинт
+    # получают одного и того же пользователя без повторного запроса к БД.
+    cached_user = getattr(request.state, "current_user", None)
+    if cached_user is not None:
+        return cached_user
+
     # Ошибка «неавторизован» + заголовок WWW-Authenticate (стандарт OAuth2)
     credentials_exception = Unauthorized()
 
@@ -159,6 +165,8 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db),
         logger.warning("Токен валиден, но пользователь '%s' не найден в БД", token_data.username)
         raise credentials_exception
 
+    # Кэшируем на время запроса (см. начало функции)
+    request.state.current_user = user
     return user
 
 
@@ -247,7 +255,8 @@ def require_permission(permission: str):
         Depends(require_permission("auth.users.view"))
     """
     async def dependency(current_user: User = Depends(get_current_active_user)) -> User:
-        if not current_user.is_admin() and not current_user.has_permission(permission):
+        # Админ имеет любое право — аксиома в User.has_permission
+        if not current_user.has_permission(permission):
             logger.warning(
                 "Пользователь '%s' без права '%s' попытался получить доступ",
                 current_user.username, permission,
