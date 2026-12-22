@@ -24,7 +24,7 @@ def utc_now():
 # ═══════════════════════════════════════════════════════════════
 # ИМПОРТЫ SQLAlchemy (современный синтаксис 2.0)
 # ═══════════════════════════════════════════════════════════════
-from sqlalchemy import String, Boolean, Integer, DateTime, Text, ForeignKey, Table, Column, JSON
+from sqlalchemy import String, Boolean, Integer, DateTime, Text, ForeignKey, Table, Column, JSON, UniqueConstraint
 from sqlalchemy.orm import (
     DeclarativeBase,     # базовый класс для моделей
     Mapped,              # аннотация типа колонки
@@ -390,6 +390,12 @@ class Permission(Base):
     """
 
     __tablename__ = "permissions"
+
+    # Уникальность пары (method, path): один эндпоинт = одна строка каталога.
+    # Дубли не появятся даже при параллельном старте нескольких процессов.
+    __table_args__ = (
+        UniqueConstraint("method", "path", name="uq_permissions_method_path"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     namespace: Mapped[str] = mapped_column(String(50), nullable=False)   # модуль: "auth"

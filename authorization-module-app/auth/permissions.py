@@ -14,6 +14,7 @@ import logging
 
 from fastapi.routing import APIRoute
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import Permission, User
@@ -209,10 +210,16 @@ def collect_endpoints(app) -> list[dict]:
 
 async def sync_permissions(db: AsyncSession, app) -> None:
     """
-    Синхронизировать таблицу permissions с эндпоинтами приложения.
+    Синхронизировать каталог permissions с актуальными эндпоинтами приложения.
 
-    Добавляет НОВЫЕ эндпоинты (которых ещё нет в БД). Существующие
-    НЕ трогаем
+    Что делает:
+    - добавляет новые пары (method, path);
+    - обновляет namespace/resource/action у существующих (если поменялись);
+    - удаляет строки, которых больше нет среди маршрутов (удалённые или
+      ставшие публичными эндпоинты).
+
+    Таблица permissions — каталог для админки (в проверке доступа на запросе
+    не участвует).
 
     Args:
         db: сессия БД
@@ -220,29 +227,68 @@ async def sync_permissions(db: AsyncSession, app) -> None:
     """
     endpoints = collect_endpoints(app)
 
-    # Загружаем существующие (method, path) для быстрой проверки
-    result = await db.execute(select(Permission.method, Permission.path))
-    existing = {(m, p) for m, p in result.all()}
+    # ── 1. Загружаем существующие строки каталога по (method, path) ──
+    result = await db.execute(select(Permission))
+    existing = {(p.method, p.path): p for p in result.scalars().all()}
 
+    # ── 2. Актуальные эндпоинты: добавить новые / обновить изменившиеся ──
     added = 0
+    updated = 0
+    seen_keys: set[tuple[str, str]] = set()
+
     for ep in endpoints:
         key = (ep["method"], ep["path"])
-        if key in existing:
-            continue   # уже есть — пропускаем
+        seen_keys.add(key)
 
-        db.add(Permission(
-            namespace=ep["namespace"],
-            resource=ep["resource"],
-            action=ep["action"],
-            method=ep["method"],
-            path=ep["path"],
-            is_builtin=False,
-        ))
-        added += 1
+        permission = existing.get(key)
+        if permission is None:
+            db.add(Permission(
+                namespace=ep["namespace"],
+                resource=ep["resource"],
+                action=ep["action"],
+                method=ep["method"],
+                path=ep["path"],
+                is_builtin=False,
+            ))
+            added += 1
+            continue
 
-    if added:
+        # Существующая строка: обновляем вычисленные поля, если поменялись.
+        # is_builtin/description не трогаем (возможные ручные метаданные).
+        changed = False
+        for field in ("namespace", "resource", "action"):
+            if getattr(permission, field) != ep[field]:
+                setattr(permission, field, ep[field])
+                changed = True
+        if changed:
+            updated += 1
+
+    # ── 3. Удаляем устаревшие строки (эндпоинта больше нет / стал публичным) ──
+    deleted = 0
+    for key, permission in existing.items():
+        if key not in seen_keys:
+            await db.delete(permission)
+            deleted += 1
+
+    # ── 4. Один commit на все изменения ──
+    if not (added or updated or deleted):
+        return
+
+    try:
         await db.commit()
-        logger.info("Добавлено эндпоинтов в permissions: %d", added)
+    except IntegrityError:
+        # Гонка: другой процесс (воркер) успел синхронизировать таблицу раньше.
+        # Откатываемся — при следующем старте синк доедет.
+        await db.rollback()
+        logger.warning(
+            "sync_permissions: конфликт при параллельной синхронизации — изменения откатены"
+        )
+        return
+
+    logger.info(
+        "Синхронизация permissions: добавлено=%d, обновлено=%d, удалено=%d",
+        added, updated, deleted,
+    )
 
 
 def get_user_permissions(user: User) -> list[str]:
