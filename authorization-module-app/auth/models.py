@@ -24,7 +24,7 @@ def utc_now():
 # ═══════════════════════════════════════════════════════════════
 # ИМПОРТЫ SQLAlchemy (современный синтаксис 2.0)
 # ═══════════════════════════════════════════════════════════════
-from sqlalchemy import String, Boolean, Integer, DateTime, Text, ForeignKey, Table, Column, JSON
+from sqlalchemy import String, Boolean, Integer, DateTime, Text, ForeignKey, Table, Column, JSON, UniqueConstraint
 from sqlalchemy.orm import (
     DeclarativeBase,     # базовый класс для моделей
     Mapped,              # аннотация типа колонки
@@ -34,6 +34,9 @@ from sqlalchemy.orm import (
 
 # Шифрование LDAP-паролей (своя утилита модуля)
 from .utils.encryption import SimpleEncryptionService
+
+# Константы модуля (имя роли администратора и т.д.)
+from .constants import ADMIN_ROLE_NAME
 
 # ═══════════════════════════════════════════════════════════════
 # BASE — родитель всех моделей МОДУЛЯ
@@ -216,11 +219,19 @@ class User(Base):
         )
 
     def is_admin(self) -> bool:
-        """Является ли администратором?"""
-        return self.has_role("admin")
+        """Является ли администратором? (роль ADMIN_ROLE_NAME)"""
+        return self.has_role(ADMIN_ROLE_NAME)
 
     def has_permission(self, permission_name: str) -> bool:
-        """Есть ли у пользователя право permission_name (через группы и их роли)?"""
+        """
+        Есть ли у пользователя право permission_name.
+
+        Аксиома: администратор имеет ЛЮБОЕ право (на все эндпоинты по умолчанию),
+        независимо от Role.permissions. Для остальных — объединение прав всех
+        ролей всех групп пользователя.
+        """
+        if self.is_admin():
+            return True
         return any(
             permission_name in (role.permissions or [])
             for group in self.groups
@@ -379,6 +390,12 @@ class Permission(Base):
     """
 
     __tablename__ = "permissions"
+
+    # Уникальность пары (method, path): один эндпоинт = одна строка каталога.
+    # Дубли не появятся даже при параллельном старте нескольких процессов.
+    __table_args__ = (
+        UniqueConstraint("method", "path", name="uq_permissions_method_path"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     namespace: Mapped[str] = mapped_column(String(50), nullable=False)   # модуль: "auth"

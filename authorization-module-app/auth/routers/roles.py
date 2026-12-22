@@ -2,7 +2,7 @@
 # auth/routers/roles.py
 # ═══════════════════════════════════════════════════════════════
 """
-Роуты управления ролями (только для админов).
+Роуты управления ролями (доступ по правам auth.roles.*).
 
 Полный CRUD:
 - GET    /auth/admin/roles        — список ролей
@@ -16,9 +16,8 @@ from fastapi import APIRouter, Depends, status, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..deps import get_db
-from ..models import User, Role
+from ..models import Role
 from ..schemas import RoleCreate, RoleRead, RoleUpdate, Page, RolePermissions
-from ..security import admin_required
 from ..services import role_service
 from ..exceptions import RoleNotFound
 
@@ -38,8 +37,7 @@ async def list_roles(
     page: int = Query(1, ge=1, description="Номер страницы (с 1)"),
     limit: int = Query(20, ge=1, le=100, description="Размер страницы (1–100)"),
     sort_by: str = Query("id", description="Поле сортировки"),
-    sort_order: str = Query("asc", description="Направление сортировки: asc | desc"),
-    _admin: User = Depends(admin_required)):
+    sort_order: str = Query("asc", description="Направление сортировки: asc | desc")):
     """
     Получить список всех ролей с пагинацией.
     """
@@ -60,13 +58,18 @@ async def list_roles(
 # СОЗДАНИЕ РОЛИ
 # ═══════════════════════════════════════════════════════════════
 @router.post("", response_model=RoleRead, status_code=status.HTTP_201_CREATED)
-async def create_role(data: RoleCreate, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
+async def create_role(data: RoleCreate, db: AsyncSession = Depends(get_db)):
     """
     Создать новую роль (имя + описание + права в одном запросе).
     """
     # Права вытаскиваем отдельно — create_role их не принимает
     permissions = data.permissions
     payload = data.model_dump(exclude={"permissions"})
+
+    # Права проверяем ДО создания роли: иначе роль успеет создаться,
+    # а запрос потом упадёт с 400 на неизвестных правах
+    if permissions:
+        await role_service.validate_permissions(db, permissions)
 
     role = await role_service.create_role(db, **payload)
 
@@ -81,7 +84,7 @@ async def create_role(data: RoleCreate, db: AsyncSession = Depends(get_db), _adm
 # ПОЛУЧЕНИЕ ОДНОЙ РОЛИ ПО ID
 # ═══════════════════════════════════════════════════════════════
 @router.get("/{role_id}", response_model=RoleRead)
-async def get_role(role_id: int, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
+async def get_role(role_id: int, db: AsyncSession = Depends(get_db)):
     """
     Получить роль по ID.
 
@@ -99,7 +102,7 @@ async def get_role(role_id: int, db: AsyncSession = Depends(get_db), _admin: Use
 # ОБНОВЛЕНИЕ РОЛИ (частичное)
 # ═══════════════════════════════════════════════════════════════
 @router.patch("/{role_id}", response_model=RoleRead)
-async def update_role(role_id: int, data: RoleUpdate, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
+async def update_role(role_id: int, data: RoleUpdate, db: AsyncSession = Depends(get_db)):
     """
     Частично обновить роль.
 
@@ -117,6 +120,11 @@ async def update_role(role_id: int, data: RoleUpdate, db: AsyncSession = Depends
     permissions = data.permissions
     payload = data.model_dump(exclude_unset=True, exclude={"permissions"})
 
+    # Права проверяем ДО обновления роли: иначе имя/описание успеет
+    # сохраниться, а запрос потом упадёт с 400 на неизвестных правах
+    if permissions is not None:
+        await role_service.validate_permissions(db, permissions)
+
     role = await role_service.update_role(db, role, **payload)
 
     # Если права переданы — заменяем их
@@ -129,7 +137,7 @@ async def update_role(role_id: int, data: RoleUpdate, db: AsyncSession = Depends
 # УДАЛЕНИЕ РОЛИ
 # ═══════════════════════════════════════════════════════════════
 @router.delete("/{role_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_role(role_id: int, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
+async def delete_role(role_id: int, db: AsyncSession = Depends(get_db)):
     """
     Удалить роль.
 
@@ -148,7 +156,7 @@ async def delete_role(role_id: int, db: AsyncSession = Depends(get_db), _admin: 
 # ПРАВА РОЛИ (чекбоксы)
 # ═══════════════════════════════════════════════════════════════
 @router.get("/{role_id}/permissions", response_model=RolePermissions)
-async def get_role_permissions(role_id: int, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required),):
+async def get_role_permissions(role_id: int, db: AsyncSession = Depends(get_db)):
     """
     Получить список прав роли.
 
@@ -163,7 +171,7 @@ async def get_role_permissions(role_id: int, db: AsyncSession = Depends(get_db),
 
 
 @router.put("/{role_id}/permissions", response_model=RolePermissions)
-async def update_role_permissions(role_id: int, data: RolePermissions, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required),):
+async def update_role_permissions(role_id: int, data: RolePermissions, db: AsyncSession = Depends(get_db)):
     """
     Сохранить права роли (список чекбоксов).
 

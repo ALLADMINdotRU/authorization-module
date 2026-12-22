@@ -2,7 +2,7 @@
 # auth/routers/ldap_servers.py
 # ═══════════════════════════════════════════════════════════════
 """
-Роуты управления LDAP-серверами (только для админов).
+Роуты управления LDAP-серверами (доступ по правам auth.ldap_servers.*).
 
 Особенности этого роута:
 1. bind-пароль ПРИНИМАЕМ, но НИКОГДА не возвращаем клиенту
@@ -14,9 +14,8 @@ from fastapi import APIRouter, Depends, status, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..deps import get_db
-from ..models import User, LDAPServer
+from ..models import LDAPServer
 from ..schemas import LDAPServerCreate, LDAPServerRead, LDAPServerUpdate, Page, LDAPUserRead, LDAPUserImport, UserRead
-from ..security import admin_required
 from ..services import ldap_service
 from ..exceptions import LDAPServerNotFound, LDAPConnectionFailed, LDAPUserNotFound
 
@@ -34,8 +33,7 @@ async def list_servers(
     limit: int = Query(20, ge=1, le=100, description="Размер страницы (1–100)"),
     sort_by: str = Query("id", description="Поле сортировки"),
     sort_order: str = Query("asc", description="Направление сортировка: asc | desc"),
-    _admin: User = Depends(admin_required)
-    ):       # только админ
+    ):
     """Список LDAP-серверов с пагинацией (без паролей)."""
     items, total = await ldap_service.get_all_servers(
         db, 
@@ -54,7 +52,7 @@ async def list_servers(
 # СОЗДАНИЕ СЕРВЕРА
 # ═══════════════════════════════════════════════════════════════
 @router.post("", response_model=LDAPServerRead, status_code=status.HTTP_201_CREATED)
-async def create_server(data: LDAPServerCreate, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
+async def create_server(data: LDAPServerCreate, db: AsyncSession = Depends(get_db)):
     """
     Создать LDAP-сервер.
 
@@ -68,7 +66,7 @@ async def create_server(data: LDAPServerCreate, db: AsyncSession = Depends(get_d
 # ПОЛУЧЕНИЕ ОДНОГО СЕРВЕРА ПО ID
 # ═══════════════════════════════════════════════════════════════
 @router.get("/{server_id}", response_model=LDAPServerRead)
-async def get_server(server_id: int, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
+async def get_server(server_id: int, db: AsyncSession = Depends(get_db)):
     """Получить сервер по ID."""
     server = await ldap_service.get_server_by_id(db, server_id)
     if not server:
@@ -80,7 +78,7 @@ async def get_server(server_id: int, db: AsyncSession = Depends(get_db), _admin:
 # ОБНОВЛЕНИЕ СЕРВЕРА (частичное)
 # ═══════════════════════════════════════════════════════════════
 @router.patch("/{server_id}", response_model=LDAPServerRead)
-async def update_server(server_id: int, data: LDAPServerUpdate, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
+async def update_server(server_id: int, data: LDAPServerUpdate, db: AsyncSession = Depends(get_db)):
     """Обновить сервер (частично, только переданные поля)."""
     server = await ldap_service.get_server_by_id(db, server_id)
     if not server:
@@ -94,7 +92,7 @@ async def update_server(server_id: int, data: LDAPServerUpdate, db: AsyncSession
 # УДАЛЕНИЕ СЕРВЕРА
 # ═══════════════════════════════════════════════════════════════
 @router.delete("/{server_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_server(server_id: int, db: AsyncSession = Depends(get_db),  _admin: User = Depends(admin_required)):
+async def delete_server(server_id: int, db: AsyncSession = Depends(get_db)):
     """Удалить сервер."""
     server = await ldap_service.get_server_by_id(db, server_id)
     if not server:
@@ -107,7 +105,7 @@ async def delete_server(server_id: int, db: AsyncSession = Depends(get_db),  _ad
 # ПРОВЕРКА ПОДКЛЮЧЕНИЯ (отдельный эндпоинт)
 # ═══════════════════════════════════════════════════════════════
 @router.post("/{server_id}/test")
-async def test_server(server_id: int, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
+async def test_server(server_id: int, db: AsyncSession = Depends(get_db)):
     """
     Проверить подключение к существующему серверу.
 
@@ -133,7 +131,6 @@ async def list_ldap_users(
     page: int = Query(1, ge=1, description="Номер страницы (с 1)"),
     limit: int = Query(20, ge=1, le=100, description="Размер страницы (1–100)"),
     db: AsyncSession = Depends(get_db),
-    _admin: User = Depends(admin_required),
 ):
     """
     Список пользователей домена (из LDAP) с пагинацией.
@@ -165,7 +162,6 @@ async def import_ldap_user(
     server_id: int,
     data: LDAPUserImport,
     db: AsyncSession = Depends(get_db),
-    _admin: User = Depends(admin_required),
 ):
     """
     Импортировать пользователя домена в БД.

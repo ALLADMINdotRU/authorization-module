@@ -122,7 +122,7 @@ refresh_service.hash_token(token)           →  sha256 → 64 hex-символ�
 | `/auth/login` | POST | вход (form-data) → ставит 2 cookie | `{"message": "Вход выполнен"}` |
 | `/auth/refresh` | POST | ротация токенов по refresh | `{"message": "Токены обновлены"}` |
 | `/auth/logout` | POST | отзыв refresh + удаление cookie | `{"message": "Выход выполнен"}` |
-| `/auth/me` | GET | профиль текущего + его права | `MeRead` |
+| `/auth/me` | GET | профиль + `permissions` + `is_admin` | `MeRead` |
 
 ## 8. Ротация refresh-токена (`POST /auth/refresh`)
 
@@ -175,18 +175,28 @@ get_current_user        ← читает cookie → decode JWT → User из Б�
 get_current_active_user ← проверяет is_active (иначе InactiveUser)
         │
         ▼
-admin_required          ← проверяет is_admin() (иначе Forbidden)
+require_route_permission (auth/rbac.py) ← право по сматченному маршруту
+                                          (админ — всегда; иначе Forbidden)
 ```
 
 | Зависимость | Что проверяет | Ошибка при провале |
 |-------------|---------------|--------------------|
 | `get_current_user` | есть cookie, подпись верна, юзер в БД | `Unauthorized` (401) |
 | `get_current_active_user` | `user.is_active == True` | `InactiveUser` (400) |
-| `admin_required` | `user.has_role("admin")` | `Forbidden` (403) |
+| `require_route_permission` | право пользователя на сматченный маршрут (админ — всегда) | `Forbidden` (403) |
+
+Роутер модуля создаётся через `protected_router` (`auth/rbac.py`) — проверка
+`require_route_permission` встроена во все его эндпоинты; публичные помечаются
+`@public_endpoint` (см. `docs/permissions.md`). Ролевые утилиты
+(`admin_required`, `require_role`, `require_any_role`) удалены.
 
 `get_current_user` грузит группы и их роли сразу
 (`.options(selectinload(User.groups).selectinload(Group.roles))`),
 чтобы `is_admin()` не делал ленивых запросов.
+
+> Роль администратора определяется константой `ADMIN_ROLE_NAME` (`auth/constants.py`).
+> Не переименовывать её/группу `admins`/логин `admin` на существующей БД —
+> см. `docs/tech-debt.md`.
 
 ## 11. Cookie-флаги
 

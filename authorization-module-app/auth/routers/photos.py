@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..deps import get_db
 from ..models import User
+from ..rbac import public_endpoint
 from ..security import get_current_active_user
 from ..services import user_service, photo_service
 from ..exceptions import UserNotFound, PhotoNotFound
@@ -22,6 +23,7 @@ router = APIRouter(prefix="/users", tags=["photos"])
 
 
 @router.get("/{user_id}/photo")
+@public_endpoint   # RBAC не применяется; доступ любому залогиненному (get_current_active_user)
 async def get_photo(
     user_id: int,
     size: str = "avatar",

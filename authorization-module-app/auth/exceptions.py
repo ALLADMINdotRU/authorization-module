@@ -112,7 +112,7 @@ class Unauthorized(AuthError):
         
 class Forbidden(AuthError):
     """Недостаточно прав."""
-    def __init__(self, detail: str = "Недостаточно прав (требуется роль admin)"):
+    def __init__(self, detail: str = "Недостаточно прав"):
         super().__init__(
             detail=detail,
             status_code=403,
@@ -225,6 +225,54 @@ class PermissionNotFound(AuthError):
             detail=f"Эндпоинт с id={permission_id} не найден",
             status_code=404,
             code="permission_not_found",
+        )
+
+
+# ═══════════════════════════════════════════════════════════════
+# ОШИБКИ ЗАЩИТЫ РОЛИ АДМИНИСТРАТОРА
+# ═══════════════════════════════════════════════════════════════
+
+class RoleBuiltin(AuthError):
+    """Системная роль (admin) — переименование и удаление запрещены."""
+    def __init__(self, name: str):
+        super().__init__(
+            detail=f"Системная роль '{name}' не может быть удалена или переименована",
+            status_code=400,
+            code="role_builtin",
+        )
+
+
+class CannotRemoveAdminRole(AuthError):
+    """Нельзя снять роль admin с группы администраторов."""
+    def __init__(self):
+        super().__init__(
+            detail="Нельзя снять роль администратора с группы администраторов",
+            status_code=400,
+            code="cannot_remove_admin_role",
+        )
+
+
+class CannotRemoveLastAdmin(AuthError):
+    """Нельзя оставить систему без активного администратора."""
+    def __init__(self):
+        super().__init__(
+            detail="Нельзя оставить систему без активного администратора",
+            status_code=400,
+            code="cannot_remove_last_admin",
+        )
+
+
+# ═══════════════════════════════════════════════════════════════
+# ОШИБКИ ВАЛИДАЦИИ ПРАВ РОЛИ
+# ═══════════════════════════════════════════════════════════════
+
+class UnknownPermission(AuthError):
+    """В списке прав роли есть имена, которых нет в каталоге permissions."""
+    def __init__(self, unknown: list[str]):
+        super().__init__(
+            detail=f"Неизвестные права: {', '.join(unknown)}",
+            status_code=400,
+            code="unknown_permission",
         )
 
 # ═══════════════════════════════════════════════════════════════

@@ -16,8 +16,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from ..constants import ADMIN_ROLE_NAME, ADMIN_GROUP_NAME
 from ..models import Group, Role, User
-from ..exceptions import GroupAlreadyExists, GroupBuiltin, RoleNotFound, UserNotFound
+from ..exceptions import (
+    GroupAlreadyExists,
+    GroupBuiltin,
+    RoleNotFound,
+    UserNotFound,
+    CannotRemoveAdminRole,
+    CannotRemoveLastAdmin,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -194,6 +202,9 @@ async def set_group_roles(db: AsyncSession, group: Group, role_ids: list[int]) -
     """
     Заменить роли группы списком role_ids (полностью).
 
+    Защита: с группы администраторов (ADMIN_GROUP_NAME) нельзя снять роль
+    администратора (ADMIN_ROLE_NAME) — иначе система может остаться без админов.
+
     Args:
         db: сессия БД
         group: группа, чьи роли меняем
@@ -201,6 +212,7 @@ async def set_group_roles(db: AsyncSession, group: Group, role_ids: list[int]) -
 
     Raises:
         RoleNotFound: если хотя бы один role_id не существует
+        CannotRemoveAdminRole: попытка снять роль админа с группы админов
 
     Returns:
         Group — группа с обновлёнными ролями (перечитана из БД)
@@ -212,6 +224,13 @@ async def set_group_roles(db: AsyncSession, group: Group, role_ids: list[int]) -
     missing = sorted(set(role_ids) - found_ids)
     if missing:
         raise RoleNotFound(missing[0])
+
+    # ── Защита: нельзя снять роль администратора с группы администраторов ──
+    if group.name == ADMIN_GROUP_NAME:
+        admin_role = next((r for r in group.roles if r.name == ADMIN_ROLE_NAME), None)
+        if admin_role is not None and admin_role.id not in role_ids:
+            logger.warning("Попытка снять роль '%s' с группы '%s'", ADMIN_ROLE_NAME, group.name)
+            raise CannotRemoveAdminRole()
 
     group.roles = roles
     await db.commit()
@@ -227,6 +246,10 @@ async def set_group_users(db: AsyncSession, group: Group, user_ids: list[int]) -
     """
     Заменить участников группы списком user_ids (полностью).
 
+    Защита: в группе администраторов (ADMIN_GROUP_NAME), если у неё есть
+    роль администратора, должен остаться хотя бы один активный админ —
+    иначе система останется без администраторов.
+
     Args:
         db: сессия БД
         group: группа, чьих участников меняем
@@ -234,6 +257,7 @@ async def set_group_users(db: AsyncSession, group: Group, user_ids: list[int]) -
 
     Raises:
         UserNotFound: если хотя бы один user_id не существует
+        CannotRemoveLastAdmin: попытка оставить группу админов без активных админов
 
     Returns:
         Group — группа с обновлёнными участниками (перечитана из БД)
@@ -245,6 +269,14 @@ async def set_group_users(db: AsyncSession, group: Group, user_ids: list[int]) -
     missing = sorted(set(user_ids) - found_ids)
     if missing:
         raise UserNotFound(missing[0])
+
+    # ── Защита: группа администраторов не должна остаться без активных админов ──
+    has_admin_role = any(r.name == ADMIN_ROLE_NAME for r in group.roles)
+    if group.name == ADMIN_GROUP_NAME and has_admin_role:
+        remaining_admins = [u for u in users if u.is_active and not u.is_deleted]
+        if not remaining_admins:
+            logger.warning("Попытка оставить группу '%s' без активных администраторов", group.name)
+            raise CannotRemoveLastAdmin()
 
     group.users = users
     await db.commit()

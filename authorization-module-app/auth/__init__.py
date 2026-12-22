@@ -13,13 +13,14 @@
     app.include_router(auth_module.router)
 """
 
-from fastapi import APIRouter
-
 # Импортируем «мост» для зависимостей
 from . import deps, security
 
 # Импортируем модели — чтобы их metadata был доступен корню
 from . import models  # 
+
+# Защищённый роутер модуля (RBAC-проверка встроена)
+from .rbac import protected_router
 
 # Rate limiting (настраивается в init_app из settings)
 from .middleware.rate_limit import setup_rate_limiting
@@ -38,8 +39,11 @@ class AuthModule:
     """
 
     def __init__(self):
-        # Главный роутер модуля. Все эндпоинты будут под префиксом /auth
-        self.router = APIRouter(prefix=f"/{MODULE_NAME}")
+        # Главный роутер модуля. Все эндпоинты будут под префиксом /auth.
+        # protected_router сразу подключает require_route_permission —
+        # общую проверку прав по сматченному маршруту (публичные эндпоинты
+        # помечены @public_endpoint и пропускаются).
+        self.router = protected_router(prefix=f"/{MODULE_NAME}")
         # Флаг: был ли вызван init_app (защита от ошибок)
         self._initialized = False
 

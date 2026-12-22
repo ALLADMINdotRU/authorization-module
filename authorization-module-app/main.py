@@ -14,7 +14,6 @@ from fastapi.responses import JSONResponse
 
 # Импортируем наши модули
 from config import settings
-from auth.middleware.permissions import PermissionsMiddleware
 from database import get_db, AsyncSessionLocal
 from auth import AuthModule                   # ← импорт модуля
 from auth.seed import seed_defaults           # ← импорт seed
@@ -47,10 +46,8 @@ fastapi_app = FastAPI(
     version="1.0.0",                                        # версия
 )
 
-fastapi_app.add_middleware(
-    PermissionsMiddleware,
-    session_factory=AsyncSessionLocal,
-)
+# Проверка прав теперь на уровне маршрута (auth/rbac.py: require_route_permission),
+# а не middleware — см. AuthModule (dependencies=[Depends(require_route_permission)]).
 
 logger = logging.getLogger(__name__)
 

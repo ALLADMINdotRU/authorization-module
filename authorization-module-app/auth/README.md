@@ -29,12 +29,13 @@ python-multipart
 ldap3
 cryptography
 email-validator
+alembic
 ```
 
 Установка:
 
 ```bash
-pip install fastapi uvicorn[standard] "sqlalchemy[asyncio]" asyncpg pydantic-settings "python-jose[cryptography]" bcrypt python-multipart ldap3 cryptography email-validator
+pip install fastapi uvicorn[standard] "sqlalchemy[asyncio]" asyncpg pydantic-settings "python-jose[cryptography]" bcrypt python-multipart ldap3 cryptography email-validator alembic
 ```
 
 
@@ -106,25 +107,23 @@ async def get_db():
 from fastapi import FastAPI
 
 from config import settings
-from database import engine, get_db, AsyncSessionLocal
+from database import get_db, AsyncSessionLocal
 
 from auth import AuthModule
-from auth.models import Base as AuthBase
 from auth.seed import seed_defaults
+from auth.permissions import sync_permissions
 
 app = FastAPI(title="My App")
 
 @app.on_event("startup")
 async def on_startup():
-    # Создаём таблицы модуля
-    async with engine.begin() as conn:
-        await conn.run_sync(AuthBase.metadata.create_all)
-
-    # Seed: роли и админ
+    # Таблицы создаёт Alembic: alembic upgrade head (при деплое/перед запуском).
+    # Здесь — seed (роли, группы, админ) и актуализация каталога прав.
     async with AsyncSessionLocal() as db:
         await seed_defaults(db)
+        await sync_permissions(db, app)
 
-# Подключаем модуль
+# Подключаем модуль (router = protected_router: RBAC-проверка встроена)
 auth_module = AuthModule()
 auth_module.init_app(app=app, settings=settings, get_db=get_db)
 app.include_router(auth_module.router)
@@ -133,6 +132,7 @@ app.include_router(auth_module.router)
 ### 4. Запуск
 
 ```bash
+alembic upgrade head      # создать/обновить таблицы (миграции)
 uvicorn main:app --reload
 ```
 
@@ -147,42 +147,47 @@ Swagger: `http://localhost:8000/docs`
 
 ## Маршруты
 
-### 🔓 Открытые
+Доступ к эндпоинтам — **по правам** (RBAC). Роутер модуля создаётся через
+`protected_router` (`auth/rbac.py`), поэтому каждый эндпоинт проверяется
+зависимостью `require_route_permission` по имени права
+`namespace.resource.action`, вычисленному из сматченного маршрута.
+Администратор имеет любое право по умолчанию (аксиома в `User.has_permission`).
+Подробности — `docs/permissions.md`.
+
+### 🔓 Публичные (`@public_endpoint` — RBAC не применяется)
 
 | URL | Метод | Описание |
 |-----|-------|----------|
-| `/auth/token` | POST | Вход (form-data: username, password) → JWT-токен |
+| `/auth/login` | POST | Вход (form-data: username, password) → ставит HttpOnly-cookie (access + refresh) |
+| `/auth/refresh` | POST | Ротация токенов по refresh-cookie |
+| `/auth/logout` | POST | Отзыв refresh + удаление cookie |
+| `/auth/me` | GET | Профиль + `permissions` + `is_admin` (требует cookie) |
+| `/auth/users/{user_id}/photo` | GET | Фото пользователя (любому залогиненному) |
 
-### 🔒 Требуется токен
+### 🛡️ Защищённые (право по маршруту; админ — всегда)
 
-| URL | Метод | Описание |
+| URL | Права | Описание |
 |-----|-------|----------|
-| `/auth/me` | GET | Профиль текущего пользователя |
-
-### 🛡️ Требуется роль admin
-
-| URL | Метод | Описание |
-|-----|-------|----------|
-| `/auth/admin/users` | GET, POST | Список / создание пользователей |
-| `/auth/admin/users/{id}` | GET, PATCH, DELETE | Пользователь |
-| `/auth/admin/roles` | GET, POST | Список / создание ролей |
-| `/auth/admin/roles/{id}` | GET, PATCH, DELETE | Роль |
-| `/auth/admin/groups` | GET, POST | Список / создание групп |
-| `/auth/admin/groups/{id}` | GET, PATCH, DELETE | Группа |
-| `/auth/admin/ldap-servers` | GET, POST | Список / создание серверов |
-| `/auth/admin/ldap-servers/{id}` | GET, PATCH, DELETE | Сервер |
-| `/auth/admin/ldap-servers/{id}/test` | POST | Проверка подключения |
+| `/auth/admin/rest/users`, `/users/{id}` | `auth.users.*` | Пользователи (CRUD, restore, photo) |
+| `/auth/admin/rest/users/{id}/groups` | `auth.users.groups` | Группы пользователя |
+| `/auth/admin/rest/roles`, `/roles/{id}` | `auth.roles.*` | Роли (CRUD) |
+| `/auth/admin/rest/roles/{id}/permissions` | `auth.roles.permissions` | Права роли |
+| `/auth/admin/rest/groups`, `/groups/{id}` | `auth.groups.*` | Группы (CRUD) |
+| `/auth/admin/rest/groups/{id}/roles` | `auth.groups.roles` | Роли группы |
+| `/auth/admin/rest/groups/{id}/users` | `auth.groups.users` | Участники группы |
+| `/auth/admin/rest/ldap-servers`, `.../{id}` | `auth.ldap-servers.*` | LDAP-серверы (CRUD, test, users, import) |
+| `/auth/admin/rest/permissions` | `auth.permissions.view` | Каталог эндпоинтов |
 
 ---
 
 ## Как войти через Swagger
 
 1. Открыть `/docs`
-2. Найти `POST /auth/token` → **Try it out**
-3. Ввести `admin` / `admin`
-4. Скопировать `access_token`
-5. Нажать **Authorize** (справа сверху) → вставить токен
-6. Теперь защищённые роуты доступны
+2. Найти `POST /auth/login` → **Try it out**
+3. Ввести `username` / `password` (`admin` / `admin`) → **Execute**
+4. Сервер ставит HttpOnly-cookie (`access_token`, `refresh_token`) в браузер —
+   копировать токен и нажимать Authorize не нужно
+5. Защищённые роуты доступны: cookie отправляется браузером автоматически
 
 ---
 
@@ -193,7 +198,9 @@ auth/
 ├── __init__.py       # AuthModule (паттерн "расширение")
 ├── models.py         # User, Role, Group, LDAPServer, RefreshToken, Permission
 ├── schemas.py        # Pydantic-схемы
-├── security.py       # JWT, get_current_user, admin_required
+├── security.py       # JWT, get_current_user, require_permission
+├── rbac.py           # проверка прав по маршруту (protected_router, require_route_permission)
+├── permissions.py    # автопоиск эндпоинтов, каталог permissions, public_endpoint
 ├── deps.py           # "мост" для get_db
 ├── seed.py           # роли, группы и админ при старте
 ├── ldap/             # LDAP-библиотека (синхронная, без Flask)
@@ -219,11 +226,15 @@ auth_module.init_app(app, settings, get_db)
 ```python
 async def my_route(
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
-    admin: User = Depends(admin_required),
+    user: User = Depends(get_current_active_user),
 ):
     ...
 ```
+
+Права проверяются автоматически по маршруту (`require_route_permission`,
+встроена в `protected_router`); публичные эндпоинты помечаются
+`@public_endpoint`. Ролевых проверок в коде нет — права раздаются ролям
+в админке (админ имеет любое право по умолчанию).
 
 ### 3. async SQLAlchemy
 

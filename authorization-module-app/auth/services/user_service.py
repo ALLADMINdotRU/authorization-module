@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError                                       
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..constants import BUILTIN_ADMIN_USERNAME
+from ..constants import BUILTIN_ADMIN_USERNAME, ADMIN_ROLE_NAME
 from ..models import User, Group, Role
 from ..exceptions import (
     UserAlreadyExists,
@@ -19,6 +19,7 @@ from ..exceptions import (
     CannotDeleteSelf,
     CannotDeleteBuiltinAdmin,
     CannotDeleteLastAdmin,
+    CannotRemoveLastAdmin,
 )
 
 logger = logging.getLogger(__name__)                                            # логгер этого модуля ("auth.services.user_service")
@@ -121,7 +122,11 @@ async def _get_groups_by_ids(db: AsyncSession, group_ids: list[int]) -> list[Gro
     if not group_ids:
         return []
 
-    result = await db.execute(select(Group).where(Group.id.in_(group_ids)))
+    # selectinload(Group.roles) — чтобы можно было проверить наличие роли admin
+    # у назначаемых групп без ленивого запроса (async → MissingGreenlet)
+    result = await db.execute(
+        select(Group).where(Group.id.in_(group_ids)).options(selectinload(Group.roles))
+    )
     groups = list(result.scalars().all())
 
     # Проверяем, что ВСЕ запрошенные id существуют — иначе GroupNotFound(первый отсутствующий)
@@ -206,7 +211,22 @@ async def create_user(
 
 
 async def update_user(db: AsyncSession, user: User, **kwargs) -> User:
-    """Обновить пользователя (переданными полями)."""
+    """
+    Обновить пользователя (переданными полями).
+
+    Защита: нельзя заблокировать (is_active=False) последнего активного
+    администратора — иначе система останется без админов.
+
+    Raises:
+        CannotRemoveLastAdmin: попытка заблокировать последнего активного админа
+        UserAlreadyExists: дубликат email/username
+    """
+    # ── Защита: нельзя деактивировать последнего активного администратора ──
+    if kwargs.get("is_active") is False and user.is_admin():
+        if await _count_other_active_admins(db, user.id) == 0:
+            logger.warning("Попытка заблокировать последнего активного администратора '%s'", user.username)
+            raise CannotRemoveLastAdmin()
+
     for field, value in kwargs.items():
         if hasattr(user, field) and value is not None:
             # Особый случай — пароль хешируем отдельно
@@ -225,6 +245,34 @@ async def update_user(db: AsyncSession, user: User, **kwargs) -> User:
     await db.refresh(user)
     logger.info("Обновлён пользователь '%s' (id=%s)", user.username, user.id)
     return user
+
+# ═══════════════════════════════════════════════════════════════
+# ПОДСЧЁТ ДРУГИХ АКТИВНЫХ АДМИНИСТРАТОРОВ (для защит от самоблокировки)
+# ═══════════════════════════════════════════════════════════════
+async def _count_other_active_admins(db: AsyncSession, exclude_user_id: int) -> int:
+    """
+    Посчитать активных администраторов, НЕ считая пользователя exclude_user_id.
+
+    Args:
+        db: сессия БД
+        exclude_user_id: id пользователя, которого не учитываем (например, удаляемого)
+
+    Returns:
+        количество активных неудалённых пользователей с ролью администратора
+    """
+    return (await db.execute(
+        select(func.count(func.distinct(User.id)))
+        .select_from(User)
+        .join(User.groups)
+        .join(Group.roles)
+        .where(
+            Role.name == ADMIN_ROLE_NAME,
+            User.id != exclude_user_id,
+            ~User.is_deleted,
+            User.is_active,
+        )
+    )).scalar() or 0
+
 
 # ═══════════════════════════════════════════════════════════════
 # Мягкое удаление пользователя.
@@ -265,19 +313,7 @@ async def delete_user(db: AsyncSession, user: User, deleted_by_user_id: int) -> 
     # ── 3. Нельзя удалить последнего активного администратора ──
     # user.is_admin() требует загруженных groups->roles (роутер грузит их в get_user_by_id)
     if user.is_admin():
-        other_admins = (await db.execute(
-            select(func.count(func.distinct(User.id)))
-            .select_from(User)
-            .join(User.groups)
-            .join(Group.roles)
-            .where(
-                Role.name == "admin",
-                User.id != user.id,
-                ~User.is_deleted,
-                User.is_active,
-            )
-        )).scalar() or 0
-        if other_admins == 0:
+        if await _count_other_active_admins(db, user.id) == 0:
             logger.warning("Попытка удалить последнего активного администратора '%s'", user.username)
             raise CannotDeleteLastAdmin()
 
@@ -344,6 +380,18 @@ async def set_user_groups(db: AsyncSession, user: User, group_ids: list[int]) ->
     """
     # Загружаем группы и проверяем, что ВСЕ запрошенные id существуют
     groups = await _get_groups_by_ids(db, group_ids)
+
+    # ── Защита: нельзя убрать у последнего активного админа все группы с ролью admin ──
+    keeps_admin_role = any(
+        role.name == ADMIN_ROLE_NAME for group in groups for role in group.roles
+    )
+    if user.is_admin() and not keeps_admin_role:
+        if await _count_other_active_admins(db, user.id) == 0:
+            logger.warning(
+                "Попытка снять роль администратора с последнего активного админа '%s'",
+                user.username,
+            )
+            raise CannotRemoveLastAdmin()
 
     # Привязываем эти группы к пользователю (заменяем связь целиком)
     user.groups = groups

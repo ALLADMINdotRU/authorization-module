@@ -15,8 +15,10 @@ from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..constants import ADMIN_ROLE_NAME
 from ..models import Role
-from ..exceptions import RoleAlreadyExists, RoleInUse
+from ..exceptions import RoleAlreadyExists, RoleBuiltin, RoleInUse, UnknownPermission
+from . import permission_service
 
 logger = logging.getLogger(__name__)   # логгер "auth.services.role_service"
 
@@ -100,7 +102,23 @@ async def create_role(db: AsyncSession, name: str, description: str | None = Non
 
 
 async def update_role(db: AsyncSession, role: Role, **kwargs) -> Role:
-    """Обновить роль (переданными полями)."""
+    """
+    Обновить роль (переданными полями).
+
+    Системную роль администратора (ADMIN_ROLE_NAME) переименовать нельзя —
+    иначе сломается аксиома «администратор имеет все права» (User.is_admin
+    ищет роль по имени). Описание менять можно.
+
+    Raises:
+        RoleBuiltin: попытка переименовать роль администратора
+        RoleAlreadyExists: новое имя уже занято
+    """
+    # ── Защита роли администратора от переименования ──
+    new_name = kwargs.get("name")
+    if role.name == ADMIN_ROLE_NAME and new_name is not None and new_name != ADMIN_ROLE_NAME:
+        logger.warning("Попытка переименовать роль администратора '%s' → '%s'", role.name, new_name)
+        raise RoleBuiltin(role.name)
+
     for field, value in kwargs.items():
         if hasattr(role, field) and value is not None:                  # проверяем что есть поле и оно заполнено,
             setattr(role, field, value)                                 # то присваиваем новое значение полю объекта
@@ -117,7 +135,20 @@ async def update_role(db: AsyncSession, role: Role, **kwargs) -> Role:
 
 
 async def delete_role(db: AsyncSession, role: Role) -> None:
-    """Удалить роль."""
+    """
+    Удалить роль.
+
+    Роль администратора удалить нельзя — RoleBuiltin.
+
+    Raises:
+        RoleBuiltin: попытка удалить роль администратора
+        RoleInUse: роль ещё назначена группам
+    """
+    # ── Защита роли администратора от удаления ──
+    if role.name == ADMIN_ROLE_NAME:
+        logger.warning("Попытка удалить роль администратора '%s' (id=%s)", role.name, role.id)
+        raise RoleBuiltin(role.name)
+
     try:
         await db.delete(role)
         await db.commit()
@@ -130,18 +161,50 @@ async def delete_role(db: AsyncSession, role: Role) -> None:
     logger.warning("Удалена роль '%s' (id=%s)", role.name, role.id)
 
 
+async def validate_permissions(db: AsyncSession, permissions: list[str]) -> None:
+    """
+    Проверить, что все имена прав есть в каталоге permissions.
+
+    Зачем: если в роль записать опечатку ("auth.users.vie"), она молча
+    сохранится, но никогда не сработает — админ подумает, что доступ выдан.
+    Лучше сразу вернуть 400 со списком неизвестных имён.
+
+    Args:
+        db: сессия БД
+        permissions: список имён прав "namespace.resource.action"
+
+    Raises:
+        UnknownPermission: если хотя бы одно имя не существует в каталоге
+    """
+    if not permissions:
+        return
+
+    known = await permission_service.get_known_permission_names(db)
+    unknown = sorted(set(permissions) - known)
+    if unknown:
+        logger.warning("Неизвестные права в запросе: %s", unknown)
+        raise UnknownPermission(unknown)
+
+
 async def set_permissions(db: AsyncSession, role: Role, permissions: list[str]) -> Role:
     """
     Сохранить список прав роли.
+
+    Перед сохранением имена прав сверяются с каталогом permissions.
 
     Args:
         db: сессия БД
         role: роль
         permissions: список строк "auth.users.view", ...
 
+    Raises:
+        UnknownPermission: если есть имена, которых нет в каталоге
+
     Returns:
         Role — обновлённая роль
     """
+    await validate_permissions(db, permissions)
+
     role.set_permissions(permissions)   # модель меняет поле
     await db.commit()                   # сервис фиксирует
     await db.refresh(role)

@@ -2,7 +2,7 @@
 # auth/routers/groups.py
 # ═══════════════════════════════════════════════════════════════
 """
-Роуты управления группами (только для админов).
+Роуты управления группами (доступ по правам auth.groups.*).
 
 Полный CRUD + назначение ролей и участников:
 - GET    /auth/admin/rest/groups           — список групп
@@ -18,13 +18,11 @@ from fastapi import APIRouter, Depends, status, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..deps import get_db
-from ..models import User
 from ..schemas import (
     GroupCreate, GroupRead, GroupUpdate, Page,
     GroupRolesRead, GroupRolesUpdate,
     GroupUsersRead, GroupUsersUpdate,
 )
-from ..security import admin_required
 from ..services import group_service
 from ..exceptions import GroupNotFound
 
@@ -41,7 +39,6 @@ async def list_groups(
     limit: int = Query(20, ge=1, le=100, description="Размер страницы (1–100)"),
     sort_by: str = Query("id", description="Поле сортировки"),
     sort_order: str = Query("asc", description="Направление сортировки: asc | desc"),
-    _admin: User = Depends(admin_required),
 ):
     """Список групп с пагинацией."""
     items, total = await group_service.get_all_groups(
@@ -55,7 +52,7 @@ async def list_groups(
 # СОЗДАНИЕ ГРУППЫ
 # ═══════════════════════════════════════════════════════════════
 @router.post("", response_model=GroupRead, status_code=status.HTTP_201_CREATED)
-async def create_group(data: GroupCreate, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
+async def create_group(data: GroupCreate, db: AsyncSession = Depends(get_db)):
     """Создать группу (имя + описание)."""
     return await group_service.create_group(db, **data.model_dump())
 
@@ -64,7 +61,7 @@ async def create_group(data: GroupCreate, db: AsyncSession = Depends(get_db), _a
 # ПОЛУЧЕНИЕ ОДНОЙ ГРУППЫ ПО ID
 # ═══════════════════════════════════════════════════════════════
 @router.get("/{group_id}", response_model=GroupRead)
-async def get_group(group_id: int, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
+async def get_group(group_id: int, db: AsyncSession = Depends(get_db)):
     """Получить группу по ID."""
     group = await group_service.get_group_by_id(db, group_id)
     if not group:
@@ -76,7 +73,7 @@ async def get_group(group_id: int, db: AsyncSession = Depends(get_db), _admin: U
 # ОБНОВЛЕНИЕ ГРУППЫ (частичное)
 # ═══════════════════════════════════════════════════════════════
 @router.patch("/{group_id}", response_model=GroupRead)
-async def update_group(group_id: int, data: GroupUpdate, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
+async def update_group(group_id: int, data: GroupUpdate, db: AsyncSession = Depends(get_db)):
     """Обновить группу (частично, только переданные поля)."""
     group = await group_service.get_group_by_id(db, group_id)
     if not group:
@@ -88,7 +85,7 @@ async def update_group(group_id: int, data: GroupUpdate, db: AsyncSession = Depe
 # УДАЛЕНИЕ ГРУППЫ
 # ═══════════════════════════════════════════════════════════════
 @router.delete("/{group_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_group(group_id: int, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
+async def delete_group(group_id: int, db: AsyncSession = Depends(get_db)):
     """Удалить группу (участники не удаляются, а «выпадают» из неё)."""
     group = await group_service.get_group_by_id(db, group_id)
     if not group:
@@ -101,7 +98,7 @@ async def delete_group(group_id: int, db: AsyncSession = Depends(get_db), _admin
 # РОЛИ ГРУППЫ (назначение ролей)
 # ═══════════════════════════════════════════════════════════════
 @router.get("/{group_id}/roles", response_model=GroupRolesRead)
-async def get_group_roles(group_id: int, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
+async def get_group_roles(group_id: int, db: AsyncSession = Depends(get_db)):
     """Получить список ролей группы."""
     group = await group_service.get_group_by_id(db, group_id)
     if not group:
@@ -110,7 +107,7 @@ async def get_group_roles(group_id: int, db: AsyncSession = Depends(get_db), _ad
 
 
 @router.put("/{group_id}/roles", response_model=GroupRolesRead)
-async def assign_group_roles(group_id: int, data: GroupRolesUpdate, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
+async def assign_group_roles(group_id: int, data: GroupRolesUpdate, db: AsyncSession = Depends(get_db)):
     """Назначить роли группе (полная замена списка)."""
     group = await group_service.get_group_by_id(db, group_id)
     if not group:
@@ -123,7 +120,7 @@ async def assign_group_roles(group_id: int, data: GroupRolesUpdate, db: AsyncSes
 # УЧАСТНИКИ ГРУППЫ (назначение пользователей)
 # ═══════════════════════════════════════════════════════════════
 @router.get("/{group_id}/users", response_model=GroupUsersRead)
-async def get_group_users(group_id: int, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
+async def get_group_users(group_id: int, db: AsyncSession = Depends(get_db)):
     """Получить список участников группы."""
     group = await group_service.get_group_by_id(db, group_id)
     if not group:
@@ -132,7 +129,7 @@ async def get_group_users(group_id: int, db: AsyncSession = Depends(get_db), _ad
 
 
 @router.put("/{group_id}/users", response_model=GroupUsersRead)
-async def assign_group_users(group_id: int, data: GroupUsersUpdate, db: AsyncSession = Depends(get_db), _admin: User = Depends(admin_required)):
+async def assign_group_users(group_id: int, data: GroupUsersUpdate, db: AsyncSession = Depends(get_db)):
     """Назначить участников группе (полная замена списка)."""
     group = await group_service.get_group_by_id(db, group_id)
     if not group:

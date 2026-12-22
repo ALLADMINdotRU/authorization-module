@@ -6,10 +6,13 @@ JWT-аутентификация (аналог Flask-Login, но на токен
 
 Что здесь:
 
-1. Определения зависимостей
+1. Определения зависимостей (get_current_user, get_current_active_user)
 2. Создание JWT-токена (create_access_token)
 3. Проверка токена и получение пользователя (get_current_user)
-4. Проверка роли admin (admin_required)
+4. Проверка конкретного права (require_permission) — для особых случаев
+
+Основная проверка прав — в auth/rbac.py (require_route_permission): она
+срабатывает на каждом защищённом маршруте автоматически по имени права.
 """
 import logging
 
@@ -122,6 +125,12 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db),
     4. Найти пользователя в БД
     5. Вернуть его (или 401 если что-то не так)
     """
+    # Кэш на время запроса: require_route_permission и сам эндпоинт
+    # получают одного и того же пользователя без повторного запроса к БД.
+    cached_user = getattr(request.state, "current_user", None)
+    if cached_user is not None:
+        return cached_user
+
     # Ошибка «неавторизован» + заголовок WWW-Authenticate (стандарт OAuth2)
     credentials_exception = Unauthorized()
 
@@ -159,6 +168,8 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db),
         logger.warning("Токен валиден, но пользователь '%s' не найден в БД", token_data.username)
         raise credentials_exception
 
+    # Кэшируем на время запроса (см. начало функции)
+    request.state.current_user = user
     return user
 
 
@@ -176,78 +187,26 @@ async def get_current_active_user(
 
 
 # ═══════════════════════════════════════════════════════════════
-# ПРОВЕРКА РОЛИ ADMIN (аналог @admin_required во Flask)
+# ПРОВЕРКА ПО ПРАВУ (фабрика зависимостей)
 # ═══════════════════════════════════════════════════════════════
-async def admin_required(
-    current_user: User = Depends(get_current_active_user),
-) -> User:
-    """Пропускает только администраторов."""
-    if not current_user.is_admin():
-        logger.warning("Пользователь '%s' без прав admin попытался получить доступ", current_user.username,)
-        raise Forbidden()
-    return current_user
-
-
-# ═══════════════════════════════════════════════════════════════
-# ПРОВЕРКА ПО РОЛИ / ПРАВУ (фабрики зависимостей)
-# ═══════════════════════════════════════════════════════════════
-
-def require_role(role_name: str):
-    """
-    Пропускает только пользователей с указанной ролью.
-
-    Использование в роутере:
-
-        @router.get("/operator-panel")
-        async def panel(user: User = Depends(require_role("operator"))):
-            ...
-
-    Возвращает замыкание (dependency), потому что имя роли — параметр,
-    который задаётся на этапе объявления эндпоинта, а не в рантайме.
-    """
-    async def dependency(current_user: User = Depends(get_current_active_user)) -> User:
-        if not current_user.has_role(role_name):
-            logger.warning(
-                "Пользователь '%s' без роли '%s' попытался получить доступ",
-                current_user.username, role_name,
-            )
-            raise Forbidden(f"Недостаточно прав (требуется роль {role_name})")
-        return current_user
-
-    return dependency
-
-
-def require_any_role(*role_names: str):
-    """
-    Пропускает пользователя, у которого есть ХОТЯ БЫ одна из ролей.
-
-        Depends(require_any_role("admin", "operator"))
-    """
-    async def dependency(current_user: User = Depends(get_current_active_user)) -> User:
-        if not any(current_user.has_role(r) for r in role_names):
-            logger.warning(
-                "Пользователь '%s' без нужной роли попытался получить доступ",
-                current_user.username,
-            )
-            raise Forbidden(
-                f"Недостаточно прав (требуется одна из ролей: {', '.join(role_names)})"
-            )
-        return current_user
-
-    return dependency
-
+# Роли в коде НЕ проверяются: права раздаются ролям в админке, а админ
+# имеет любое право по умолчанию (аксиома в User.has_permission).
+# require_permission — точечная проверка права для особых случаев;
+# основная проверка — require_route_permission (auth/rbac.py).
 
 def require_permission(permission: str):
     """
     Пропускает админа или пользователя с конкретным правом.
 
     Право — строка вида "auth.users.view" (см. permissions.py).
-    Админ проходит всегда, остальные — только если роль содержит право.
+    Админ проходит всегда (аксиома в User.has_permission), остальные —
+    только если право есть у ролей их групп.
 
         Depends(require_permission("auth.users.view"))
     """
     async def dependency(current_user: User = Depends(get_current_active_user)) -> User:
-        if not current_user.is_admin() and not current_user.has_permission(permission):
+        # Админ имеет любое право — аксиома в User.has_permission
+        if not current_user.has_permission(permission):
             logger.warning(
                 "Пользователь '%s' без права '%s' попытался получить доступ",
                 current_user.username, permission,
