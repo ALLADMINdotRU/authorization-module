@@ -36,8 +36,9 @@
 1. `auth` **не импортирует** ничего из `tickets`; в моделях/роутерах `auth` нет
    таблиц и полей заявок.
 2. `tickets` использует только публичный API `auth`:
-   - зависимости: `auth.security.get_current_active_user`, `require_permission(...)`,
-     `require_role(...)`, `admin_required`;
+   - зависимости: `auth.security.get_current_active_user`,
+     `auth.security.require_permission(...)` (при необходимости);
+   - роутер: `auth.rbac.protected_router`, `auth.rbac.public_endpoint`;
    - сессия БД: `get_db`;
    - модель `User` — для `FK users.id` и типизации `current_user`;
    - при необходимости — `Group` / `user_groups` (видимость по отделам).
@@ -46,10 +47,12 @@
    аксиома: администратор имеет любое право по умолчанию (`User.has_permission`
    возвращает `True` при `is_admin()`), `Role.permissions` у роли admin не
    заполняется, фронт ориентируется на `is_admin` из `/auth/me`.
-4. На эндпоинтах тикетов **не вешать `Depends(admin_required)`**, если доступ
-   должен давать право (иначе не-админов режет по роли). Использовать
-   `Depends(get_current_active_user)` + middleware и/или
-   `Depends(require_permission("..."))` (admin-bypass там уже есть).
+4. Доступ к эндпоинтам тикетов — **только через права**: роутер модуля
+   создаётся через `protected_router(prefix="/tickets")` (проверка
+   `require_route_permission` встроена), на эндпоинтах —
+   `Depends(get_current_active_user)` там, где нужен `current_user`.
+   Ролевые проверки (`admin_required`, `require_role`) не используются —
+   они удалены из `auth`.
 5. Изменения в `auth` для тикетов — только из раздела 10 («Обязательные
    доработки auth»), они универсальны и не ломают переносимость.
 
@@ -71,8 +74,19 @@ authorization-module-app/
 │   │   ├── message_service.py      # комментарии + системные события таймлайна
 │   │   └── attachment_service.py   # файлы на диске + метаданные в БД
 │   └── routers/
-│       └── tickets.py     # APIRouter(prefix="/tickets", tags=["tickets"])
+│       └── tickets.py     # эндпоинты заявок (роутер модуля — protected_router)
 └── main.py                # подключаем оба модуля
+```
+
+Роутер модуля создаётся через `protected_router` — проверка прав встроена:
+
+```python
+# tickets/__init__.py
+from auth.rbac import protected_router
+
+class TicketsModule:
+    def __init__(self):
+        self.router = protected_router(prefix="/tickets")
 ```
 
 Подключение в `main.py`:
@@ -319,8 +333,8 @@ on_review ──(заказчик/админ: вернуть на доработ
 **Выполнено (Шаг 0, вариант — route-aware dependency):**
 
 1. **`PermissionsMiddleware` удалён.** Проверка прав переехала в зависимость
-   `require_route_permission` (`auth/rbac.py`), повешенную на корневой роутер
-   модуля (`AuthModule.router = APIRouter(..., dependencies=[...])`).
+   `require_route_permission` (`auth/rbac.py`), встроенную в роутер модуля
+   через `protected_router` (`AuthModule.router = protected_router(prefix="/auth")`).
    После роутинга берётся эффективный маршрут (`route.path_format`, с
    префиксами) и имя права вычисляется тем же `classify_path`, что и при
    автопоиске. Проблема `{id}` vs `{user_id}` и любые типы id исчезают;
@@ -330,9 +344,10 @@ on_review ──(заказчик/админ: вернуть на доработ
    `permissions` и не проверяются RBAC. `EXCLUDED_PATHS` — только корневые
    служебные пути (`/`, `/health`, `/docs`...). `collect_endpoints` обходит
    эффективные маршруты (`_iter_effective_routes`), а не `app.openapi()`.
-3. **`admin_required` убран из всех роутов `auth`** (доступ — по правам,
-   admin проходит всегда через bypass). Утилиты `admin_required` /
-   `require_role` / `require_permission` остались в `auth/security.py`.
+3. **Ролевые утилиты удалены из `auth/security.py`** (`admin_required`,
+   `require_role`, `require_any_role`) — доступ только по правам (админ
+   проходит всегда по аксиоме `User.has_permission`). Осталась точечная
+   `require_permission(...)`.
 4. Дублирование прав ушло вместе с middleware; `get_current_user` кэширует
    пользователя в `request.state` (один запрос к БД на запрос).
 

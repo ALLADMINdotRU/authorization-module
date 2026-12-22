@@ -12,21 +12,20 @@
 - проверка fail-closed: любой эндпоинт модуля защищён, пока явно
   не помечен декоратором @public_endpoint.
 
-Использование:
-    router = APIRouter(
-        prefix="/auth",
-        dependencies=[Depends(require_route_permission)],
-    )
+Использование (роутер модуля создаётся через protected_router — защита
+встроена, забыть её невозможно):
 
-    @router.post("/login")
-    @public_endpoint
+    router = protected_router(prefix="/tickets")
+
+    @router.post("/...")
+    @public_endpoint        # если эндпоинт должен быть публичным
     async def login(...):
         ...
 """
 
 import logging
 
-from fastapi import Depends, Request
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .deps import get_db
@@ -35,6 +34,42 @@ from .permissions import build_permission_name, is_public_endpoint, public_endpo
 from .security import get_current_active_user, get_current_user
 
 logger = logging.getLogger(__name__)
+
+
+# ═══════════════════════════════════════════════════════════════
+# КОНСТРУКТОР ЗАЩИЩЁННОГО РОУТЕРА МОДУЛЯ
+# ═══════════════════════════════════════════════════════════════
+def protected_router(
+    prefix: str = "",
+    tags: list[str] | None = None,
+    **kwargs,
+) -> APIRouter:
+    """
+    Создать APIRouter модуля со встроенной проверкой прав.
+
+    Зачем: если модуль создаст обычный APIRouter и забудет про
+    dependencies=[Depends(require_route_permission)], все его эндпоинты
+    окажутся без проверки прав. protected_router этого не позволит.
+
+    Публичные эндпоинты помечаются @public_endpoint — они пропускаются
+    проверкой (и не попадают в каталог permissions).
+
+    Args:
+        prefix: префикс путей модуля (например "/tickets")
+        tags: теги OpenAPI
+        **kwargs: прочие аргументы APIRouter (например dependencies=[...] —
+            добавятся к встроенной проверке)
+
+    Returns:
+        APIRouter с зависимостью require_route_permission
+    """
+    extra_dependencies = list(kwargs.pop("dependencies", None) or [])
+    return APIRouter(
+        prefix=prefix,
+        tags=tags,
+        dependencies=[Depends(require_route_permission), *extra_dependencies],
+        **kwargs,
+    )
 
 
 # ═══════════════════════════════════════════════════════════════

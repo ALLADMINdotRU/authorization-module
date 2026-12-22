@@ -263,30 +263,46 @@ Middleware `PermissionsMiddleware` (`auth/middleware/permissions.py`) **удал
 `auth.groups.roles`, `auth.groups.users`, `auth.users.groups` нужно раздавать
 осознанно. По умолчанию у роли `user` таких прав нет.
 
-### Проверка по роли/праву через зависимости (Depends)
+### Проверка по праву через Depends (точечно)
 
-Помимо общей route-aware проверки есть точечные зависимости в
-`auth/security.py` (для особых случаев; в роутерах сейчас не используются):
+Роли в коде не проверяются — права раздаются ролям в админке. Для особых
+случаев остаётся фабрика зависимости `require_permission` в
+`auth/security.py` (админ проходит всегда; может **вернуть пользователя** в
+роут — для логики вроде `current_user.id`):
 
 ```python
 @router.get("/operator-panel")
-async def panel(user: User = Depends(require_role("operator"))):
+async def panel(user: User = Depends(require_permission("auth.users.view"))):
     ...
 ```
 
 | Зависимость | Что проверяет | Пример |
 |-------------|---------------|--------|
-| `admin_required` | только роль `admin` | `Depends(admin_required)` |
-| `require_role("operator")` | конкретная роль | `Depends(require_role("operator"))` |
-| `require_any_role("a", "b")` | хотя бы одна из ролей | `Depends(require_any_role("admin", "operator"))` |
 | `require_permission("auth.users.view")` | конкретное право (админ — всегда) | `Depends(require_permission("auth.users.view"))` |
 
-Разница:
+Основная проверка — `require_route_permission` (по сматченному маршруту,
+автоматически для всех роутов модуля). Точечные ролевые утилиты
+(`admin_required`, `require_role`, `require_any_role`) удалены: роль — это
+контейнер прав, «только для роли X» делается правом, выданным этой роли
+в админке.
 
-- `require_route_permission` — общая проверка **по правам** для всех роутов
-  модуля (автоматически, без `admin_required` в эндпоинтах);
-- `Depends`-утилиты — точечная проверка по роли/праву, жёстко заданная в коде,
-  может **вернуть пользователя** в роут (для логики вроде `current_user.id`).
+### Подключение модуля: `protected_router`
+
+Роутер модуля создаётся через `protected_router` (`auth/rbac.py`) — проверка
+прав встроена, забыть её нельзя:
+
+```python
+from auth.rbac import protected_router
+
+class TicketsModule:
+    def __init__(self):
+        self.router = protected_router(prefix="/tickets")
+```
+
+- все эндпоинты модуля защищены по умолчанию (fail-closed);
+- публичные помечаются `@public_endpoint` (в каталог не попадают);
+- свои дополнительные `dependencies=[...]` можно передать — они добавятся
+  к встроенной проверке.
 
 ## Права пользователя
 
@@ -349,7 +365,8 @@ async def panel(user: User = Depends(require_role("operator"))):
 | «Открыт» | `@public_endpoint` (не попадает в каталог и не проверяется RBAC) |
 | admin | аксиома: все права (в `User.has_permission`), `Role.permissions` не заполняется, в `/me` — `is_admin: true` |
 | Публичные эндпоинты | помечаются `@public_endpoint`, в каталог не попадают |
-| `admin_required` | убран из роутов; остался утилитой в `security.py` |
+| Ролевые проверки | `admin_required`, `require_role`, `require_any_role` удалены; доступ только по правам |
+| Подключение модулей | `protected_router(prefix=...)` — RBAC-проверка встроена; публичные — `@public_endpoint` |
 | Кэш | пока без кэша |
 
 ## API

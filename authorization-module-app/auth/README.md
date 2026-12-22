@@ -193,7 +193,8 @@ auth/
 ├── __init__.py       # AuthModule (паттерн "расширение")
 ├── models.py         # User, Role, Group, LDAPServer, RefreshToken, Permission
 ├── schemas.py        # Pydantic-схемы
-├── security.py       # JWT, get_current_user, admin_required
+├── security.py       # JWT, get_current_user, require_permission
+├── rbac.py           # проверка прав по маршруту (protected_router, require_route_permission)
 ├── deps.py           # "мост" для get_db
 ├── seed.py           # роли, группы и админ при старте
 ├── ldap/             # LDAP-библиотека (синхронная, без Flask)
@@ -219,11 +220,15 @@ auth_module.init_app(app, settings, get_db)
 ```python
 async def my_route(
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
-    admin: User = Depends(admin_required),
+    user: User = Depends(get_current_active_user),
 ):
     ...
 ```
+
+Права проверяются автоматически по маршруту (`require_route_permission`,
+встроена в `protected_router`); публичные эндпоинты помечаются
+`@public_endpoint`. Ролевых проверок в коде нет — права раздаются ролям
+в админке (админ имеет любое право по умолчанию).
 
 ### 3. async SQLAlchemy
 
