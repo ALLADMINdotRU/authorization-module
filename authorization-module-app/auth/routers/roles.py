@@ -66,6 +66,11 @@ async def create_role(data: RoleCreate, db: AsyncSession = Depends(get_db)):
     permissions = data.permissions
     payload = data.model_dump(exclude={"permissions"})
 
+    # Права проверяем ДО создания роли: иначе роль успеет создаться,
+    # а запрос потом упадёт с 400 на неизвестных правах
+    if permissions:
+        await role_service.validate_permissions(db, permissions)
+
     role = await role_service.create_role(db, **payload)
 
     # Если передали права — выдаём их роли
@@ -114,6 +119,11 @@ async def update_role(role_id: int, data: RoleUpdate, db: AsyncSession = Depends
     # Права — отдельно (update_role их не принимает)
     permissions = data.permissions
     payload = data.model_dump(exclude_unset=True, exclude={"permissions"})
+
+    # Права проверяем ДО обновления роли: иначе имя/описание успеет
+    # сохраниться, а запрос потом упадёт с 400 на неизвестных правах
+    if permissions is not None:
+        await role_service.validate_permissions(db, permissions)
 
     role = await role_service.update_role(db, role, **payload)
 

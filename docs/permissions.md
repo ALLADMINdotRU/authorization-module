@@ -344,6 +344,7 @@ async def panel(user: User = Depends(require_role("operator"))):
 | Список эндпоинтов | автопоиск по эффективным маршрутам + конвенция `namespace.ресурс.действие` |
 | Хранение эндпоинтов | таблица `permissions` — каталог для админки (в проверке не участвует) |
 | Права роли | JSON-поле `Role.permissions` (список строк) |
+| Проверка прав роли | имена сверяются с каталогом `permissions`; неизвестные → 400 `unknown_permission` |
 | Проверка доступа | route-aware dependency `require_route_permission` (по сматченному маршруту) |
 | «Открыт» | `@public_endpoint` (не попадает в каталог и не проверяется RBAC) |
 | admin | аксиома: все права (в `User.has_permission`), `Role.permissions` не заполняется, в `/me` — `is_admin: true` |
@@ -379,6 +380,22 @@ PUT /auth/admin/rest/roles/{id}/permissions
 ```json
 { "permissions": ["auth.users.view", "auth.users.create"] }
 ```
+
+Имена прав проверяются по каталогу `permissions` (`role_service.validate_permissions`).
+Если передано несуществующее право (опечатка, удалённый эндпоинт) — ничего не
+сохраняется, ответ 400:
+
+```json
+{
+  "detail": "Неизвестные права: auth.users.vie",
+  "type": "UnknownPermission",
+  "code": "unknown_permission"
+}
+```
+
+Та же проверка выполняется при `POST /roles` и `PATCH /roles/{id}` с полем
+`permissions` — причём **до** создания/обновления роли, чтобы запрос не
+применялся частично.
 
 #### Создать роль с правами
 

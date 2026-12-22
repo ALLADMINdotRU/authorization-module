@@ -17,7 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..constants import ADMIN_ROLE_NAME
 from ..models import Role
-from ..exceptions import RoleAlreadyExists, RoleBuiltin, RoleInUse
+from ..exceptions import RoleAlreadyExists, RoleBuiltin, RoleInUse, UnknownPermission
+from . import permission_service
 
 logger = logging.getLogger(__name__)   # логгер "auth.services.role_service"
 
@@ -160,18 +161,50 @@ async def delete_role(db: AsyncSession, role: Role) -> None:
     logger.warning("Удалена роль '%s' (id=%s)", role.name, role.id)
 
 
+async def validate_permissions(db: AsyncSession, permissions: list[str]) -> None:
+    """
+    Проверить, что все имена прав есть в каталоге permissions.
+
+    Зачем: если в роль записать опечатку ("auth.users.vie"), она молча
+    сохранится, но никогда не сработает — админ подумает, что доступ выдан.
+    Лучше сразу вернуть 400 со списком неизвестных имён.
+
+    Args:
+        db: сессия БД
+        permissions: список имён прав "namespace.resource.action"
+
+    Raises:
+        UnknownPermission: если хотя бы одно имя не существует в каталоге
+    """
+    if not permissions:
+        return
+
+    known = await permission_service.get_known_permission_names(db)
+    unknown = sorted(set(permissions) - known)
+    if unknown:
+        logger.warning("Неизвестные права в запросе: %s", unknown)
+        raise UnknownPermission(unknown)
+
+
 async def set_permissions(db: AsyncSession, role: Role, permissions: list[str]) -> Role:
     """
     Сохранить список прав роли.
+
+    Перед сохранением имена прав сверяются с каталогом permissions.
 
     Args:
         db: сессия БД
         role: роль
         permissions: список строк "auth.users.view", ...
 
+    Raises:
+        UnknownPermission: если есть имена, которых нет в каталоге
+
     Returns:
         Role — обновлённая роль
     """
+    await validate_permissions(db, permissions)
+
     role.set_permissions(permissions)   # модель меняет поле
     await db.commit()                   # сервис фиксирует
     await db.refresh(role)
