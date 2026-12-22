@@ -122,7 +122,7 @@ refresh_service.hash_token(token)           →  sha256 → 64 hex-символ�
 | `/auth/login` | POST | вход (form-data) → ставит 2 cookie | `{"message": "Вход выполнен"}` |
 | `/auth/refresh` | POST | ротация токенов по refresh | `{"message": "Токены обновлены"}` |
 | `/auth/logout` | POST | отзыв refresh + удаление cookie | `{"message": "Выход выполнен"}` |
-| `/auth/me` | GET | профиль текущего + его права | `MeRead` |
+| `/auth/me` | GET | профиль + `permissions` + `is_admin` | `MeRead` |
 
 ## 8. Ротация refresh-токена (`POST /auth/refresh`)
 

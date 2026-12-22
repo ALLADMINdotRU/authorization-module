@@ -1,6 +1,6 @@
 # Права доступа (RBAC на основе эндпоинтов)
 
-> Версия: 1.3 · Дата: 21.12.2026
+> Версия: 1.4 · Дата: 22.12.2026
 
 ## Суть
 
@@ -30,7 +30,7 @@
 ### При запросе к эндпоинту
 
 Проверку выполняет зависимость `require_route_permission` (`auth/rbac.py`),
-повешенная на корневой роутер модуля (`APIRouter(dependencies=[...])`).
+встроенная в роутер модуля через `protected_router(...)`.
 Она срабатывает **после** роутинга, когда FastAPI уже нашёл маршрут:
 
 ```
@@ -44,9 +44,8 @@
         │
         ├── нет/неверный токен ───────► 401 Unauthorized
         ├── пользователь неактивен ───► InactiveUser (400)
-        ├── пользователь admin ───────► разрешено (всегда)
-        └── иначе: есть ли "namespace.resource.action"
-            в правах ролей пользователя?
+        └── user.has_permission("namespace.resource.action")?
+            (админ — всегда, аксиома; иначе — права ролей его групп)
                 ├── да ──► разрешено
                 └── нет ─► 403 Forbidden
 ```
@@ -91,15 +90,16 @@ on_startup:                        └─ форма роли:
 ## Архитектура
 
 ```
-автопоиск эндпоинтов (app.openapi())
+автопоиск по эффективным маршрутам (collect_endpoints)
         ↓
-таблица permissions (каталог эндпоинтов)
+каталог permissions (справочник для админки; в проверке не участвует)
         ↓
 роли получают права (JSON-список строк "auth.resource.action")
         ↓
-middleware проверяет доступ на каждом запросе
+require_route_permission (встроена в protected_router) проверяет
+каждый запрос по имени права, вычисленному из сматченного маршрута
         ↓
-фронт получает права через /auth/me (скрывает кнопки)
+фронт получает permissions + is_admin через /auth/me (скрывает кнопки)
 ```
 
 ## Таблицы БД
@@ -120,7 +120,7 @@ middleware проверяет доступ на каждом запросе
 | action | str(50) | действие: `view`, `create`, `edit`, `delete`, `test` |
 | method | str(10) | `GET`, `POST`, `PATCH`, `DELETE` |
 | path | str(200) | `/auth/admin/rest/users/{id}` |
-| is_builtin | bool | `true` = системный (`/login`, `/refresh`) — нельзя редактировать |
+| is_builtin | bool | служебный флаг (сейчас всегда `false`; публичные в каталог не попадают) |
 | description | str(200) \| null | пояснение |
 
 - Уникальность: `(method, path)`.
@@ -142,13 +142,19 @@ middleware проверяет доступ на каждом запросе
 
 - Одна строка покрывает все эндпоинты этого действия
   (например `auth.users.view` = `GET /users` и `GET /users/{id}`).
-- Проверка права: `"auth.users.view" in role.permissions`.
+- Проверка права: `user.has_permission("auth.users.view")` — объединение
+  `Role.permissions` всех ролей всех групп пользователя (админ — всегда,
+  аксиома).
 
 ## Автопоиск эндпоинтов
 
-При старте (или по команде) модуль собирает эндпоинты из `app.openapi()`
-(он возвращает полные пути всех эндпоинтов, включая вложенные роутеры),
-извлекает `method` + `path` и по конвенции определяет namespace, resource и action:
+При старте (или по команде) модуль обходит **эффективные маршруты**
+приложения (`_iter_effective_routes` в `auth/permissions.py`): в FastAPI
+0.141+ `include_router` не «расплющивает» маршруты, поэтому полные шаблоны
+путей (с префиксами) берутся из `effective_route_contexts()`, для старых
+версий — из `app.routes`. Пропускаются публичные (`@public_endpoint`),
+`HEAD` и служебные корневые пути. Затем из `method` + `path` по конвенции
+определяются namespace, resource и action:
 
 | Метод | action |
 |-------|--------|
@@ -367,18 +373,26 @@ class TicketsModule:
 | Публичные эндпоинты | помечаются `@public_endpoint`, в каталог не попадают |
 | Ролевые проверки | `admin_required`, `require_role`, `require_any_role` удалены; доступ только по правам |
 | Подключение модулей | `protected_router(prefix=...)` — RBAC-проверка встроена; публичные — `@public_endpoint` |
-| Кэш | пока без кэша |
+| Кэш | пользователь кэшируется в рамках запроса (`request.state.current_user`); между запросами кэша нет |
 
 ## API
 
 ```
-GET  /auth/admin/rest/permissions       — список эндпоинтов
-GET  /auth/admin/rest/roles/{id}/permissions   — права роли
-PUT  /auth/admin/rest/roles/{id}/permissions   — сохранить права роли (чекбоксы)
-GET  /auth/me                            — профиль + permissions + is_admin
-GET  /auth/admin/rest/users/{user_id}/roles  — роли пользователя
-PUT  /auth/admin/rest/users/{user_id}/roles  — назначить роли (замена набора)
+GET  /auth/admin/rest/permissions                  — каталог эндпоинтов (чекбоксы)
+GET  /auth/admin/rest/roles/{id}/permissions       — права роли
+PUT  /auth/admin/rest/roles/{id}/permissions       — сохранить права роли (чекбоксы)
+GET  /auth/admin/rest/groups/{id}/roles            — роли группы
+PUT  /auth/admin/rest/groups/{id}/roles            — назначить роли группе (замена набора)
+GET  /auth/admin/rest/groups/{id}/users            — участники группы
+PUT  /auth/admin/rest/groups/{id}/users            — назначить участников группе (замена набора)
+GET  /auth/admin/rest/users/{user_id}/groups       — группы пользователя
+PUT  /auth/admin/rest/users/{user_id}/groups       — назначить группы пользователю (замена набора)
+GET  /auth/me                                      — профиль + permissions + is_admin
 ```
+
+Права на эти эндпоинты: `auth.permissions.view`, `auth.roles.permissions`,
+`auth.groups.roles`, `auth.groups.users`, `auth.users.groups`
+(подробности распределения — выше).
 
 ### Форматы запросов/ответов
 
