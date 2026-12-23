@@ -53,12 +53,14 @@ class Base(DeclarativeBase):
 
 
 # ═══════════════════════════════════════════════════════════════
-# АССОЦИАТИВНАЯ ТАБЛИЦА group_roles (many-to-many: группа ↔ роль)
+# АССОЦИАТИВНАЯ ТАБЛИЦА user_roles (many-to-many: пользователь ↔ роль)
 # ═══════════════════════════════════════════════════════════════
-group_roles = Table(
-    "group_roles",
+# Роли назначаются напрямую пользователю (не группе). Группы — это
+# оргструктура (отделы/команды), права они не дают.
+user_roles = Table(
+    "user_roles",
     Base.metadata,
-    Column("group_id", Integer, ForeignKey("groups.id"), primary_key=True),
+    Column("user_id", Integer, ForeignKey("users.id"), primary_key=True),
     Column("role_id", Integer, ForeignKey("roles.id"), primary_key=True),
 )
 
@@ -85,10 +87,10 @@ class Role(Base):
     name: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)  # Mapped[str] → String, НЕ может быть NULL (нет "| None")
     description: Mapped[str | None] = mapped_column(String(200))                # Mapped[str | None] → String, МОЖЕТ быть NULL
     permissions: Mapped[list] = mapped_column(JSON, default=list, server_default=sa.text("'[]'::json"))               # Права роли — список строк "users.view", "users.edit", ...
-    groups: Mapped[list["Group"]] = relationship(                               # Обратная связь many-to-many (парная к Group.roles)
-        "Group", 
-        secondary=group_roles,                                                   # через связочную таблицу
-        back_populates="roles"                                                 
+    users: Mapped[list["User"]] = relationship(                                 # Обратная связь many-to-many (парная к User.roles)
+        "User",
+        secondary=user_roles,                                                    # через связочную таблицу
+        back_populates="roles",
     )
 
     def set_permissions(self, permissions: list[str]) -> None:
@@ -103,21 +105,20 @@ class Role(Base):
 # МОДЕЛЬ: Group
 # ═══════════════════════════════════════════════════════════════
 class Group(Base):
-    """Группа пользователей. Объединяет пользователей и набор ролей."""
+    """
+    Группа пользователей (оргструктура: отдел, команда, «все пользователи»).
+
+    Права группа не даёт — роли назначаются пользователю напрямую.
+    """
 
     __tablename__ = "groups"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
     description: Mapped[str | None] = mapped_column(String(200))
-    is_builtin: Mapped[bool] = mapped_column(Boolean, default=False)   # True = системная группа (users/admins, нельзя удалить)
-    
-    # ── Связи many-to-many ──
-    roles: Mapped[list["Role"]] = relationship(
-        "Role",
-        secondary=group_roles,
-        back_populates="groups",
-    )
+    is_builtin: Mapped[bool] = mapped_column(Boolean, default=False)   # True = системная группа (users, нельзя удалить/переименовать)
+
+    # ── Связь many-to-many с User (состав группы) ──
     users: Mapped[list["User"]] = relationship(
         "User",
         secondary=user_groups,
@@ -170,11 +171,16 @@ class User(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deleted_by: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"))
 
-    # ── Связь many-to-many с Group ──
+    # ── Связи many-to-many ──
     groups: Mapped[list["Group"]] = relationship(
         "Group",
         secondary=user_groups,                    # через связочную таблицу
         back_populates="users",                  # обратная связь в Group
+    )
+    roles: Mapped[list["Role"]] = relationship(
+        "Role",
+        secondary=user_roles,                     # через связочную таблицу
+        back_populates="users",                  # обратная связь в Role
     )
 
     # ── Методы пароля (для local-пользователей) ──
@@ -211,12 +217,8 @@ class User(Base):
 
     # ── Методы ролей ──
     def has_role(self, role_name: str) -> bool:
-        """Есть ли у пользователя роль role_name (через любую из групп)?"""
-        return any(
-            role.name == role_name
-            for group in self.groups
-            for role in group.roles
-        )
+        """Есть ли у пользователя роль role_name (назначена напрямую)?"""
+        return any(role.name == role_name for role in self.roles)
 
     def is_admin(self) -> bool:
         """Является ли администратором? (роль ADMIN_ROLE_NAME)"""
@@ -228,14 +230,13 @@ class User(Base):
 
         Аксиома: администратор имеет ЛЮБОЕ право (на все эндпоинты по умолчанию),
         независимо от Role.permissions. Для остальных — объединение прав всех
-        ролей всех групп пользователя.
+        ролей пользователя.
         """
         if self.is_admin():
             return True
         return any(
             permission_name in (role.permissions or [])
-            for group in self.groups
-            for role in group.roles
+            for role in self.roles
         )
 
     # ── Мягкое удаление ──

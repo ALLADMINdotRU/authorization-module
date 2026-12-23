@@ -11,7 +11,12 @@ from sqlalchemy.exc import IntegrityError                                       
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..constants import BUILTIN_ADMIN_USERNAME, ADMIN_ROLE_NAME
+from ..constants import (
+    BUILTIN_ADMIN_USERNAME,
+    ADMIN_ROLE_NAME,
+    DEFAULT_ROLE_NAME,
+    DEFAULT_GROUP_NAME,
+)
 from ..models import User, Group, Role
 from ..exceptions import (
     UserAlreadyExists,
@@ -64,7 +69,9 @@ async def get_all_users(
     order = column.desc() if sort_order.lower() == "desc" else column.asc()
 
     # ── 3. Выбираем ТОЛЬКО нужную страницу ──
-    query = select(User).options(selectinload(User.groups)).order_by(order)
+    query = select(User).options(
+        selectinload(User.groups), selectinload(User.roles)
+    ).order_by(order)
     if not include_deleted:
         query = query.where(~User.is_deleted)
 
@@ -80,7 +87,7 @@ async def get_all_users(
 
 async def get_user_by_id(db: AsyncSession, user_id: int) -> User | None:
     """
-    Найти пользователя по ID (с подгруженными группами и их ролями).
+    Найти пользователя по ID (с подгруженными группами и ролями).
 
     Важно: используем select + populate_existing, а не db.get.
     db.get(options=...) игнорирует options, если объект уже есть в identity map
@@ -90,7 +97,7 @@ async def get_user_by_id(db: AsyncSession, user_id: int) -> User | None:
     result = await db.execute(
         select(User)
         .where(User.id == user_id)
-        .options(selectinload(User.groups).selectinload(Group.roles))
+        .options(selectinload(User.groups), selectinload(User.roles))
         .execution_options(populate_existing=True)
     )
     return result.scalar_one_or_none()
@@ -122,11 +129,8 @@ async def _get_groups_by_ids(db: AsyncSession, group_ids: list[int]) -> list[Gro
     if not group_ids:
         return []
 
-    # selectinload(Group.roles) — чтобы можно было проверить наличие роли admin
-    # у назначаемых групп без ленивого запроса (async → MissingGreenlet)
-    result = await db.execute(
-        select(Group).where(Group.id.in_(group_ids)).options(selectinload(Group.roles))
-    )
+    # Группы — оргструктура (прав не дают), роли грузить не нужно
+    result = await db.execute(select(Group).where(Group.id.in_(group_ids)))
     groups = list(result.scalars().all())
 
     # Проверяем, что ВСЕ запрошенные id существуют — иначе GroupNotFound(первый отсутствующий)
@@ -148,8 +152,9 @@ async def create_user(
     """
     Создать пользователя.
 
-    Базовое членство: пользователь ВСЕГДА попадает в группу "users".
-    Дополнительно можно назначить выбранные группы (group_ids).
+    По умолчанию: пользователь ВСЕГДА попадает в группу "users" (оргструктура)
+    и получает роль "user". Дополнительно можно назначить выбранные группы
+    (group_ids).
 
     Args:
         db: сессия БД
@@ -163,17 +168,22 @@ async def create_user(
         GroupNotFound: если хотя бы один group_id не существует в БД
 
     Returns:
-        User — созданный пользователь с загруженными группами
+        User — созданный пользователь с загруженными группами и ролями
     """
     # Проверяем уникальность
     existing = await get_user_by_username(db, username)
     if existing:
         raise UserAlreadyExists(username)
 
-    # Группу "users" и выбранные группы грузим ДО db.add(user):
-    # после auto-flush объект станет постоянным, и обращение к user.groups
+    # Группу "users", роль "user" и выбранные группы грузим ДО db.add(user):
+    # после auto-flush объект станет постоянным, и обращение к user.groups/roles
     # вызовет ленивую загрузку → MissingGreenlet в async.
-    default_group = (await db.execute(select(Group).where(Group.name == "users"))).scalar_one_or_none()
+    default_group = (
+        await db.execute(select(Group).where(Group.name == DEFAULT_GROUP_NAME))
+    ).scalar_one_or_none()
+    default_role = (
+        await db.execute(select(Role).where(Role.name == DEFAULT_ROLE_NAME))
+    ).scalar_one_or_none()
     selected_groups = await _get_groups_by_ids(db, group_ids or [])
 
     # Создаём объект (без пароля — передаётся отдельно)
@@ -191,8 +201,12 @@ async def create_user(
         groups.append(default_group)
     user.groups = groups
 
+    # Роль "user" по умолчанию (роли теперь на пользователе, не на группе)
+    roles = [default_role] if default_role else []
+    user.roles = roles
+
     db.add(user)
-        
+
     try:
         await db.commit()
     except IntegrityError:          # Дубликат email (или гонка с username) → откатываем и отдаём 400
@@ -202,8 +216,8 @@ async def create_user(
 
     await db.refresh(user)      # refresh — перечитать объект из БД (получить id, created_at)
     logger.info(
-        "Создан пользователь '%s' (id=%s), группы: %s",
-        username, user.id, [g.name for g in groups],
+        "Создан пользователь '%s' (id=%s), группы: %s, роли: %s",
+        username, user.id, [g.name for g in groups], [r.name for r in roles],
     )
 
     # Возвращаем пользователя с загруженными группами (нужно для UserAdminRead)
@@ -263,8 +277,7 @@ async def _count_other_active_admins(db: AsyncSession, exclude_user_id: int) -> 
     return (await db.execute(
         select(func.count(func.distinct(User.id)))
         .select_from(User)
-        .join(User.groups)
-        .join(Group.roles)
+        .join(User.roles)
         .where(
             Role.name == ADMIN_ROLE_NAME,
             User.id != exclude_user_id,
@@ -311,7 +324,7 @@ async def delete_user(db: AsyncSession, user: User, deleted_by_user_id: int) -> 
         raise CannotDeleteBuiltinAdmin(user.username)
 
     # ── 3. Нельзя удалить последнего активного администратора ──
-    # user.is_admin() требует загруженных groups->roles (роутер грузит их в get_user_by_id)
+    # user.is_admin() требует загруженных ролей (роутер грузит их в get_user_by_id)
     if user.is_admin():
         if await _count_other_active_admins(db, user.id) == 0:
             logger.warning("Попытка удалить последнего активного администратора '%s'", user.username)
@@ -364,8 +377,8 @@ async def set_user_groups(db: AsyncSession, user: User, group_ids: list[int]) ->
     Заменить группы пользователя списком group_ids (полностью).
 
     Старый набор групп полностью сбрасывается и заменяется новым.
-    Используется при «назначении групп» в админке (мультиселект/чекбоксы):
-    фронт присылает итоговый список id — сервер делает его текущим.
+    Группы — оргструктура (прав не дают), поэтому никаких защит по правам тут
+    нет: роли пользователя меняются отдельно (set_user_roles).
 
     Args:
         db: асинхронная сессия БД
@@ -380,18 +393,6 @@ async def set_user_groups(db: AsyncSession, user: User, group_ids: list[int]) ->
     """
     # Загружаем группы и проверяем, что ВСЕ запрошенные id существуют
     groups = await _get_groups_by_ids(db, group_ids)
-
-    # ── Защита: нельзя убрать у последнего активного админа все группы с ролью admin ──
-    keeps_admin_role = any(
-        role.name == ADMIN_ROLE_NAME for group in groups for role in group.roles
-    )
-    if user.is_admin() and not keeps_admin_role:
-        if await _count_other_active_admins(db, user.id) == 0:
-            logger.warning(
-                "Попытка снять роль администратора с последнего активного админа '%s'",
-                user.username,
-            )
-            raise CannotRemoveLastAdmin()
 
     # Привязываем эти группы к пользователю (заменяем связь целиком)
     user.groups = groups

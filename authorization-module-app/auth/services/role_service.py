@@ -15,10 +15,14 @@ from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..constants import ADMIN_ROLE_NAME
+from ..constants import ADMIN_ROLE_NAME, DEFAULT_ROLE_NAME
 from ..models import Role
 from ..exceptions import RoleAlreadyExists, RoleBuiltin, RoleInUse, UnknownPermission
 from . import permission_service
+
+# Системные роли: их нельзя переименовать/удалить (иначе сломается аксиома
+# админа или назначение роли по умолчанию новым пользователям).
+PROTECTED_ROLE_NAMES = {ADMIN_ROLE_NAME, DEFAULT_ROLE_NAME}
 
 logger = logging.getLogger(__name__)   # логгер "auth.services.role_service"
 
@@ -105,18 +109,18 @@ async def update_role(db: AsyncSession, role: Role, **kwargs) -> Role:
     """
     Обновить роль (переданными полями).
 
-    Системную роль администратора (ADMIN_ROLE_NAME) переименовать нельзя —
-    иначе сломается аксиома «администратор имеет все права» (User.is_admin
-    ищет роль по имени). Описание менять можно.
+    Системные роли (admin, user) переименовать нельзя — иначе сломается
+    аксиома «администратор имеет все права» или роль по умолчанию для новых
+    пользователей (имена ищутся по константам). Описание менять можно.
 
     Raises:
-        RoleBuiltin: попытка переименовать роль администратора
+        RoleBuiltin: попытка переименовать системную роль
         RoleAlreadyExists: новое имя уже занято
     """
-    # ── Защита роли администратора от переименования ──
+    # ── Защита системных ролей от переименования ──
     new_name = kwargs.get("name")
-    if role.name == ADMIN_ROLE_NAME and new_name is not None and new_name != ADMIN_ROLE_NAME:
-        logger.warning("Попытка переименовать роль администратора '%s' → '%s'", role.name, new_name)
+    if role.name in PROTECTED_ROLE_NAMES and new_name is not None and new_name != role.name:
+        logger.warning("Попытка переименовать системную роль '%s' → '%s'", role.name, new_name)
         raise RoleBuiltin(role.name)
 
     for field, value in kwargs.items():
@@ -138,15 +142,15 @@ async def delete_role(db: AsyncSession, role: Role) -> None:
     """
     Удалить роль.
 
-    Роль администратора удалить нельзя — RoleBuiltin.
+    Системную роль (admin, user) удалить нельзя — RoleBuiltin.
 
     Raises:
-        RoleBuiltin: попытка удалить роль администратора
-        RoleInUse: роль ещё назначена группам
+        RoleBuiltin: попытка удалить системную роль
+        RoleInUse: роль ещё назначена пользователям
     """
-    # ── Защита роли администратора от удаления ──
-    if role.name == ADMIN_ROLE_NAME:
-        logger.warning("Попытка удалить роль администратора '%s' (id=%s)", role.name, role.id)
+    # ── Защита системных ролей от удаления ──
+    if role.name in PROTECTED_ROLE_NAMES:
+        logger.warning("Попытка удалить системную роль '%s' (id=%s)", role.name, role.id)
         raise RoleBuiltin(role.name)
 
     try:
