@@ -91,6 +91,7 @@ it("loads membership with the user and saves profile and groups in one PATCH", a
     `GET ${catalogPath}`,
     `GET ${catalogPath}`,
     `PATCH ${userPath}`,
+    `GET ${userPath}`,
   ])
   expect(form.bodies).toEqual([{ full_name: "New name", group_ids: [2, 104] }])
 })

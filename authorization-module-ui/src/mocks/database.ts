@@ -3,11 +3,15 @@ import type { Group } from "../entities/group"
 import type { LdapServer } from "../entities/ldap-server"
 import type { Role } from "../entities/role"
 
-export type MockUser = Omit<User, "groups" | "permissions" | "is_admin"> & {
+export type MockUser = Omit<
+  User,
+  "groups" | "roles" | "permissions" | "is_admin"
+> & {
+  role_ids: number[]
   group_ids: number[]
   password: string
 }
-export type MockGroup = Group & { role_ids: number[] }
+export type MockGroup = Group
 export const mockResources = [
   "auth",
   "users",
@@ -119,8 +123,7 @@ export const createMockDatabase = (sessionUserId: number | null = null) => {
               : id === 2
                 ? "Администраторы системы"
                 : `Сотрудники подразделения ${String(id - 2)}`,
-          is_builtin: id <= 2,
-          role_ids: [id === 1 ? 2 : id === 2 ? 1 : id % 2 === 0 ? 3 : 4],
+          is_builtin: id === 1,
         },
       ]
     }),
@@ -174,6 +177,7 @@ export const createMockDatabase = (sessionUserId: number | null = null) => {
           is_deleted: false,
           deleted_at: null,
           deleted_by: null,
+          role_ids: id === 1 ? [1, 2] : [2, id % 2 === 0 ? 3 : 4],
           group_ids:
             id === 1
               ? [1, 2]
@@ -236,12 +240,10 @@ export const readUser = (db: MockDatabase, user: MockUser): User => {
     const group = db.groups.get(id)
     return group ? [group] : []
   })
-  const roles = groups.flatMap(group =>
-    group.role_ids.flatMap(id => {
-      const role = db.roles.get(id)
-      return role ? [role] : []
-    }),
-  )
+  const roles = user.role_ids.flatMap(id => {
+    const role = db.roles.get(id)
+    return role ? [role] : []
+  })
   const is_admin = roles.some(role => role.name === "admin")
   return {
     id: user.id,
@@ -262,6 +264,7 @@ export const readUser = (db: MockDatabase, user: MockUser): User => {
     deleted_at: user.deleted_at,
     deleted_by: user.deleted_by,
     groups: groups.map(readGroup),
+    roles,
     is_admin,
     permissions: is_admin
       ? [...permissionNames]

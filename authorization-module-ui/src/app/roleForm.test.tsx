@@ -145,7 +145,11 @@ it("loads the role rights and saves a cleared group with PATCH", async () => {
   const roleRequests = fetchMock.mock.calls
     .map(([request]) => request)
     .filter(request => new URL(request.url).pathname.startsWith(rolesPath))
-  expect(roleRequests.map(request => request.method)).toEqual(["GET", "PATCH"])
+  expect(roleRequests.map(request => request.method)).toEqual([
+    "GET",
+    "PATCH",
+    "GET",
+  ])
   const patch = roleRequests[1]
   expect(new URL(patch.url).pathname).toBe(`${rolesPath}/7`)
   expect(await patch.json()).toEqual({

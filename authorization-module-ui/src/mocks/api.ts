@@ -82,6 +82,30 @@ const assertUniqueUser = (db: MockDatabase, body: Payload, except?: number) => {
     )
 }
 
+const checkAdminRoles = (db: MockDatabase, changes: Map<number, number[]>) => {
+  const admin = [...db.roles.values()].find(role => role.name === "admin")
+  if (
+    admin &&
+    ![...db.users.values()].some(
+      user =>
+        !user.is_deleted &&
+        user.is_active &&
+        (changes.get(user.id) ?? user.role_ids).includes(admin.id),
+    )
+  ) {
+    fail(
+      400,
+      "cannot_remove_last_admin",
+      "Нельзя снять роль у последнего активного администратора",
+    )
+  }
+}
+const profileOnly = (db: MockDatabase, user: MockUser) => {
+  const profile: Partial<ReturnType<typeof readUser>> = readUser(db, user)
+  delete profile.groups
+  delete profile.roles
+  return profile
+}
 export const createMockApi = (
   db: MockDatabase = createMockDatabase(),
   resources: readonly MockResource[] = mockResources,
@@ -221,6 +245,11 @@ export const createMockApi = (
             body.group_ids == null ? [] : ids(body.group_ids),
             "group",
           )
+          const role_ids = validateIds(
+            db.roles,
+            body.role_ids == null ? [] : ids(body.role_ids),
+            "role",
+          )
           const user: MockUser = {
             id: db.nextUserId,
             username,
@@ -241,6 +270,7 @@ export const createMockApi = (
             deleted_at: null,
             deleted_by: null,
             group_ids: uniqueIds([1, ...group_ids]),
+            role_ids: uniqueIds([2, ...role_ids]),
           }
           updateProfile(user, body)
           db.users.set(user.id, user)
@@ -257,6 +287,15 @@ export const createMockApi = (
             deleted_by: null,
           })
           return json(readUser(db, user))
+        }
+        if (action === "roles") {
+          if (method === "PUT") {
+            const roles = validateIds(db.roles, ids(body.role_ids), "role")
+            checkAdminRoles(db, new Map([[id, roles]]))
+            user.role_ids = roles
+          }
+          if (method === "GET" || method === "PUT")
+            return json({ roles: readUser(db, user).roles })
         }
         if (action === "groups") {
           if (method === "PUT")
@@ -276,11 +315,17 @@ export const createMockApi = (
               "group_ids" in body
                 ? validateIds(db.groups, ids(body.group_ids), "group")
                 : user.group_ids
-            const draft = { ...user, group_ids: groupIds }
+            const roleIds =
+              "role_ids" in body
+                ? validateIds(db.roles, ids(body.role_ids), "role")
+                : user.role_ids
+            if ("role_ids" in body)
+              checkAdminRoles(db, new Map([[id, roleIds]]))
+            const draft = { ...user, group_ids: groupIds, role_ids: roleIds }
             if ("username" in body) draft.username = text(body.username)
             updateProfile(draft, body)
             db.users.set(id, draft)
-            return json(readUser(db, draft))
+            return json(profileOnly(db, draft))
           }
           if (method === "DELETE") {
             if (id === db.sessionUserId)
@@ -348,7 +393,6 @@ export const createMockApi = (
             name,
             description,
             is_builtin: false,
-            role_ids: [],
           }
           db.groups.set(group.id, group)
           return json(readGroup(group), 201)
@@ -368,16 +412,6 @@ export const createMockApi = (
       }
       if (id !== undefined && isGroup) {
         const group = requireItem(db.groups, id, "group")
-        if (action === "roles") {
-          if (method === "PUT")
-            group.role_ids = validateIds(db.roles, ids(body.role_ids), "role")
-          if (method === "GET" || method === "PUT")
-            return json({
-              roles: group.role_ids.map(id =>
-                requireItem(db.roles, id, "role"),
-              ),
-            })
-        }
         if (action === "users") {
           if (method === "PUT") {
             const selected = new Set(
@@ -431,16 +465,42 @@ export const createMockApi = (
           }
         }
       }
+      if (id !== undefined && !isGroup && action === "users") {
+        requireItem(db.roles, id, "role")
+        if (method === "PUT") {
+          const selected = new Set(
+            validateIds(db.users, ids(body.user_ids), "user"),
+          )
+          const changes = new Map(
+            [...db.users.values()].map(user => [
+              user.id,
+              uniqueIds([
+                ...user.role_ids.filter(roleId => roleId !== id),
+                ...(selected.has(user.id) ? [id] : []),
+              ]),
+            ]),
+          )
+          checkAdminRoles(db, changes)
+          db.users.forEach(user => {
+            user.role_ids = changes.get(user.id) ?? user.role_ids
+          })
+        }
+        if (method === "GET" || method === "PUT")
+          return json({
+            users: [...db.users.values()]
+              .filter(user => user.role_ids.includes(id))
+              .map(user => profileOnly(db, user)),
+          })
+      }
       if (id !== undefined && !isGroup && !action) {
         const role = requireItem(db.roles, id, "role")
         if (method === "GET") return json(role)
         if (method === "DELETE") {
           if (id <= 2)
             return fail(400, "role_builtin", "Нельзя удалить системную роль")
+          if ([...db.users.values()].some(user => user.role_ids.includes(id)))
+            return fail(400, "role_in_use", "Роль назначена пользователям")
           db.roles.delete(id)
-          db.groups.forEach(group => {
-            group.role_ids = group.role_ids.filter(roleId => roleId !== id)
-          })
           return done()
         }
         if (method === "PATCH") {
@@ -451,6 +511,12 @@ export const createMockApi = (
             )
           )
             return fail(400, "role_already_exists", "Имя роли уже занято")
+          if (id <= 2 && name !== role.name)
+            return fail(
+              400,
+              "role_builtin",
+              "Нельзя переименовать системную роль",
+            )
           role.name = name
           if ("description" in body)
             role.description =
@@ -464,8 +530,10 @@ export const createMockApi = (
       }
     }
     return fail(
-      501,
-      "mock_not_implemented",
+      resource === "groups" && action === "roles" ? 404 : 501,
+      resource === "groups" && action === "roles"
+        ? "not_found"
+        : "mock_not_implemented",
       "Этот запрос выбранного mock-раздела пока не реализован",
     )
   }

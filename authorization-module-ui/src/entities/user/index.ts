@@ -1,4 +1,6 @@
 export {
+  useGetUserRolesQuery,
+  useSetUserRolesMutation,
   userApi,
   useCreateUserMutation,
   useDeleteUserMutation,

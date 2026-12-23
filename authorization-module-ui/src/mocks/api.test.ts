@@ -150,7 +150,7 @@ it("supports group and role CRUD and removes associations on deletion", async ()
   expect(await read<Role>(await call(`${roles}/30`))).toMatchObject({
     name: "role30",
   })
-  await call(`${groups}/${String(created.id)}/roles`, "PUT", {
+  await call(`${users}/10/roles`, "PUT", {
     role_ids: [role.id],
   })
   await call(`${groups}/${String(created.id)}/users`, "PUT", { user_ids: [10] })
@@ -167,12 +167,9 @@ it("supports group and role CRUD and removes associations on deletion", async ()
   expect((await read<User>(await call(`${users}/10`))).permissions).toContain(
     "auth.groups.edit",
   )
+  expect((await call(`${roles}/${String(role.id)}`, "DELETE")).status).toBe(400)
+  await call(`${users}/10/roles`, "PUT", { role_ids: [] })
   expect((await call(`${roles}/${String(role.id)}`, "DELETE")).status).toBe(204)
-  expect(
-    await read<{ roles: unknown[] }>(
-      await call(`${groups}/${String(created.id)}/roles`),
-    ),
-  ).toEqual({ roles: [] })
   expect((await call(`${groups}/${String(created.id)}`, "DELETE")).status).toBe(
     204,
   )
@@ -338,4 +335,76 @@ it("paginates domain users and imports, blocks and unblocks them without duplica
   )
   expect(enabled).toMatchObject({ id: imported.id, is_active: true })
   expect(db.users.size).toBe(101)
+})
+
+it("assigns direct roles in both directions without changing other roles or groups", async () => {
+  const before = await read<User>(await call(`${users}/10`))
+  await call(`${users}/10/roles`, "PUT", { role_ids: [2, 5] })
+  const members = await read<{ users: User[] }>(await call(`${roles}/5/users`))
+  expect(members.users.map(user => user.id)).toContain(10)
+  await call(`${roles}/5/users`, "PUT", { user_ids: [11] })
+  const ten = await read<User>(await call(`${users}/10`))
+  expect(ten.roles?.map(role => role.id)).toEqual([2])
+  expect(ten.groups).toEqual(before.groups)
+  expect(
+    (await read<User>(await call(`${users}/11`))).roles?.some(
+      role => role.id === 5,
+    ),
+  ).toBe(true)
+  await call(`${users}/10/groups`, "PUT", { group_ids: [] })
+  expect((await read<User>(await call(`${users}/10`))).roles).toEqual(ten.roles)
+})
+
+it("validates roles atomically and protects the last active admin via all assignment endpoints", async () => {
+  for (const [path, method, body] of [
+    [`${users}/1/roles`, "PUT", { role_ids: [] }],
+    [`${users}/1`, "PATCH", { full_name: "Must not change", role_ids: [] }],
+    [`${roles}/1/users`, "PUT", { user_ids: [] }],
+  ] as const) {
+    const response = await call(path, method, body)
+    expect(response.status).toBe(400)
+    expect(await read(response)).toMatchObject({
+      code: "cannot_remove_last_admin",
+    })
+  }
+  expect((await read<User>(await call(`${users}/1`))).full_name).not.toBe(
+    "Must not change",
+  )
+  expect(
+    (await call(users, "POST", { username: "badroles", role_ids: [999] }))
+      .status,
+  ).toBe(404)
+  expect(
+    (
+      await call(`${users}/10`, "PATCH", {
+        full_name: "Must not change",
+        role_ids: [999],
+      })
+    ).status,
+  ).toBe(404)
+  expect(
+    (await call(`${roles}/5/users`, "PUT", { user_ids: [10, 999] })).status,
+  ).toBe(404)
+})
+
+it("adds the default role on creation and respects absent and empty role_ids on PATCH", async () => {
+  const user = await read<User>(
+    await call(users, "POST", { username: "roleuser", role_ids: [5] }),
+  )
+  expect(user.roles?.map(role => role.id)).toEqual([2, 5])
+  const response = await read<Record<string, unknown>>(
+    await call(`${users}/${String(user.id)}`, "PATCH", {
+      full_name: "Updated",
+    }),
+  )
+  expect(response).not.toHaveProperty("roles")
+  expect(response).not.toHaveProperty("groups")
+  expect(
+    (await read<User>(await call(`${users}/${String(user.id)}`))).roles,
+  ).toEqual(user.roles)
+  await call(`${users}/${String(user.id)}`, "PATCH", { role_ids: [] })
+  expect(
+    (await read<User>(await call(`${users}/${String(user.id)}`))).roles,
+  ).toEqual([])
+  expect((await call(`${groups}/7/roles`)).status).toBe(404)
 })

@@ -24,7 +24,6 @@ const group = {
   description: "Team description",
   is_builtin: false,
 }
-const role = { id: 3, name: "reader", description: null, permissions: [] }
 const member = { id: 10, username: "ivan", full_name: "Ivan" }
 type Write = { method: string; path: string; body: unknown }
 
@@ -47,7 +46,6 @@ const openForm = (
 ) => {
   const writes: Write[] = []
   const reads: string[] = []
-  let roles = options.create ? [] : [role]
   let users = options.create ? [] : [member]
   let currentGroup = { ...group, is_builtin: options.builtin ?? false }
   let userAttempts = 0
@@ -62,10 +60,6 @@ const openForm = (
           { detail: "Group already exists" },
           { status: 400 },
         )
-      if (path.endsWith("/roles")) {
-        roles = (body.role_ids as number[]).map(id => ({ ...role, id }))
-        return Response.json({ roles })
-      }
       if (path.endsWith("/users")) {
         userAttempts++
         if (options.failUsersOnce && userAttempts === 1)
@@ -77,7 +71,6 @@ const openForm = (
       return Response.json(currentGroup)
     }
     reads.push(`${path}?${url.searchParams.toString()}`)
-    if (path === `${root}/groups/7/roles`) return Response.json({ roles })
     if (path === `${root}/groups/7/users`) {
       if (options.failMembership)
         return Response.json(
@@ -91,14 +84,10 @@ const openForm = (
       return Response.json({ detail: "Catalog unavailable" }, { status: 503 })
     const page = Number(url.searchParams.get("page"))
     return Response.json({
-      items: path.endsWith("/roles")
-        ? [role]
-        : page === 2
-          ? [{ id: 21, username: "anna" }]
-          : [member],
+      items: page === 2 ? [{ id: 21, username: "anna" }] : [member],
       page,
       total: 21,
-      pages: path.endsWith("/roles") ? 1 : 2,
+      pages: 2,
       limit: 20,
     })
   })
@@ -127,7 +116,6 @@ it("creates a group and retries only the failed assignment without creating it a
   fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
     target: { value: " New team " },
   })
-  fireEvent.click(await screen.findByRole("checkbox", { name: "reader" }))
   fireEvent.click(await screen.findByRole("checkbox", { name: "ivan" }))
   form.save()
   expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -142,7 +130,6 @@ it("creates a group and retries only the failed assignment without creating it a
       path: `${root}/groups`,
       body: { name: "New team", description: null },
     },
-    { method: "PUT", path: `${root}/groups/7/roles`, body: { role_ids: [3] } },
     { method: "PUT", path: `${root}/groups/7/users`, body: { user_ids: [10] } },
     { method: "PUT", path: `${root}/groups/7/users`, body: { user_ids: [10] } },
   ])
@@ -156,6 +143,7 @@ it("prevents renaming a built-in group and clears its description without sendin
   })
   form.save()
   await screen.findByText("Saved")
+  expect(form.reads.every(path => !path.includes("/roles"))).toBe(true)
   expect(form.writes).toEqual([
     { method: "PATCH", path: `${root}/groups/7`, body: { description: "" } },
   ])
@@ -163,12 +151,10 @@ it("prevents renaming a built-in group and clears its description without sendin
 
 it("replaces memberships with explicit empty arrays when all selections are removed", async () => {
   const form = openForm()
-  fireEvent.click(await screen.findByRole("checkbox", { name: "reader" }))
   fireEvent.click(await screen.findByRole("checkbox", { name: "ivan" }))
   form.save()
   await screen.findByText("Saved")
   expect(form.writes).toEqual([
-    { method: "PUT", path: `${root}/groups/7/roles`, body: { role_ids: [] } },
     { method: "PUT", path: `${root}/groups/7/users`, body: { user_ids: [] } },
   ])
 })
@@ -198,13 +184,12 @@ it("does not offer saving when current membership failed to load", async () => {
   expect(form.writes).toEqual([])
 })
 
-it("can edit details when catalogs fail without clearing assigned roles or members", async () => {
+it("can edit details when catalogs fail without clearing assigned members", async () => {
   const form = openForm({ failCatalog: true })
   fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), {
     target: { value: "renamed" },
   })
   await screen.findAllByText("Catalog unavailable")
-  expect(screen.getByRole("checkbox", { name: "reader" })).toBeChecked()
   expect(screen.getByRole("checkbox", { name: "ivan" })).toBeChecked()
   form.save()
   await screen.findByText("Saved")
