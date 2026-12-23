@@ -222,11 +222,18 @@ const UserForm = ({ id }: { id?: string }) => {
         )
       } else {
         const fields = Object.keys(data) as (keyof typeof data)[]
-        const changedFields = fields.filter(key =>
-          previousSave
+        const changedFields = fields.filter(key => {
+          if (key === "password") {
+            return (
+              authMethod === "local" &&
+              data.password !== null &&
+              data.password !== previousSave?.data.password
+            )
+          }
+          return previousSave
             ? previousSave.data[key] !== data[key]
-            : dirtyFields[key],
-        )
+            : dirtyFields[key]
+        })
         const patch: UserUpdate = Object.fromEntries(
           changedFields.map(key => [key, data[key]]),
         )
