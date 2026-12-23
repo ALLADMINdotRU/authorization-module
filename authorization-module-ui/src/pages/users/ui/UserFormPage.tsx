@@ -415,7 +415,6 @@ const UserForm = ({ id }: { id?: string }) => {
                 <UserPhotoField
                   authMethod={authMethod}
                   displayName={displayName}
-                  username={username.trim()}
                   photo={photo}
                   savedPhotoUrl={user && getUserPhotoUrl(user)}
                   canEdit={canEditPhoto}
