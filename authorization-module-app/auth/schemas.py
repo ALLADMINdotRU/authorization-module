@@ -114,6 +114,7 @@ class UserCreate(ORMModel):
     auth_method: str = "local"        # 'local' или 'ldap'
     is_active: bool = True
     group_ids: list[int] | None = None   # выбранные группы; базовая "users" добавляется всегда
+    role_ids: list[int] | None = None    # выбранные роли; роль "user" добавляется всегда
 
 
 class UserRead(ORMModel):
@@ -142,6 +143,7 @@ class UserAdminRead(UserRead):
     deleted_at: datetime | None = None
     deleted_by: int | None = None
     groups: list[GroupRead] = []   # группы пользователя (грузим сразу, чтобы не делать отдельный запрос)
+    roles: list[RoleRead] = []     # роли пользователя (источник прав; тоже грузим сразу)
 
 
 class UserUpdate(ORMModel):
@@ -159,20 +161,7 @@ class UserUpdate(ORMModel):
     auth_method: str | None = None
     is_active: bool | None = None
     group_ids: list[int] | None = None   # None = не трогать группы, [] = очистить, [1,3] = заменить
-
-# ═══════════════════════════════════════════════════════════════
-# СХЕМЫ РОЛЕЙ ГРУППЫ (назначение ролей группе)
-# ═══════════════════════════════════════════════════════════════
-
-class GroupRolesUpdate(ORMModel):
-    """Что принимаем при назначении ролей группе (замена всего списка)."""
-    role_ids: list[int]
-
-
-class GroupRolesRead(ORMModel):
-    """Роли группы — что возвращаем."""
-    roles: list[RoleRead]
-
+    role_ids: list[int] | None = None    # None = не трогать роли, [] = очистить, [1,3] = заменить
 
 # ═══════════════════════════════════════════════════════════════
 # СХЕМЫ УЧАСТНИКОВ ГРУППЫ (назначение пользователей группе)
@@ -200,6 +189,34 @@ class UserGroupsUpdate(ORMModel):
 class UserGroupsRead(ORMModel):
     """Группы пользователя — что возвращаем."""
     groups: list[GroupRead]
+
+
+# ═══════════════════════════════════════════════════════════════
+# СХЕМЫ РОЛЕЙ ПОЛЬЗОВАТЕЛЯ (назначение ролей пользователю)
+# ═══════════════════════════════════════════════════════════════
+
+class UserRolesUpdate(ORMModel):
+    """Что принимаем при назначении ролей пользователю (замена всего списка)."""
+    role_ids: list[int]
+
+
+class UserRolesRead(ORMModel):
+    """Роли пользователя — что возвращаем."""
+    roles: list[RoleRead]
+
+
+# ═══════════════════════════════════════════════════════════════
+# СХЕМЫ ПОЛЬЗОВАТЕЛЕЙ РОЛИ (назначение пользователей роли)
+# ═══════════════════════════════════════════════════════════════
+
+class RoleUsersUpdate(ORMModel):
+    """Что принимаем при назначении пользователей роли (замена всего списка)."""
+    user_ids: list[int]
+
+
+class RoleUsersRead(ORMModel):
+    """Пользователи роли — что возвращаем."""
+    users: list[UserRead]
 
 
 

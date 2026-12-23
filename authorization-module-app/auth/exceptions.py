@@ -242,16 +242,6 @@ class RoleBuiltin(AuthError):
         )
 
 
-class CannotRemoveAdminRole(AuthError):
-    """Нельзя снять роль admin с группы администраторов."""
-    def __init__(self):
-        super().__init__(
-            detail="Нельзя снять роль администратора с группы администраторов",
-            status_code=400,
-            code="cannot_remove_admin_role",
-        )
-
-
 class CannotRemoveLastAdmin(AuthError):
     """Нельзя оставить систему без активного администратора."""
     def __init__(self):

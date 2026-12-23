@@ -1,6 +1,6 @@
 # Права доступа (RBAC на основе эндпоинтов)
 
-> Версия: 1.4 · Дата: 22.12.2026
+> Версия: 1.5 · Дата: 23.12.2026
 
 ## Суть
 
@@ -20,7 +20,9 @@
 1. `init_app` — модуль подключает свои роутеры и настройки
    (таблицы создаёт Alembic, `alembic upgrade head`).
 2. `on_startup` выполняет:
-   - `seed` — роли `admin`/`user` и пользователь `admin` (пароль `admin`);
+   - `seed` — роли `admin`/`user`, встроенная группа `users` и пользователь
+     `admin` (пароль `admin`; ему назначается роль `admin`, роль `user` —
+     по умолчанию новым пользователям);
    - `sync_permissions` — автопоиск: обходит эффективные маршруты приложения и
      приводит каталог `permissions` к актуальному состоянию: добавляет новые
      эндпоинты, обновляет `namespace/resource/action` у изменившихся и удаляет
@@ -45,7 +47,7 @@
         ├── нет/неверный токен ───────► 401 Unauthorized
         ├── пользователь неактивен ───► InactiveUser (400)
         └── user.has_permission("namespace.resource.action")?
-            (админ — всегда, аксиома; иначе — права ролей его групп)
+            (админ — всегда, аксиома; иначе — права ролей пользователя)
                 ├── да ──► разрешено
                 └── нет ─► 403 Forbidden
 ```
@@ -53,7 +55,7 @@
 Таблица `permissions` при проверке **не читается** — это справочник для
 админки (чекбоксы прав в форме роли). Проверка идёт по имени права,
 вычисленному из сматченного маршрута, поэтому параметризованные пути
-(`/tickets/{ticket_id}/status`) защищены так же, как статические.
+(`/orders/{order_id}/status`) защищены так же, как статические.
 
 ### Настройка прав (админ)
 
@@ -67,7 +69,7 @@
 ──────                          ─────────
 init_app ──► роутеры            админ:
 on_startup:                        └─ форма роли:
-   seed (роли, админ)                  выдать права (чекбоксы)
+   seed (роли, users, админ)           выдать права (чекбоксы)
    sync_permissions                    → Role.permissions (JSON)
    (маршруты → permissions)
         │                                   │
@@ -143,8 +145,20 @@ require_route_permission (встроена в protected_router) проверяе
 - Одна строка покрывает все эндпоинты этого действия
   (например `auth.users.view` = `GET /users` и `GET /users/{id}`).
 - Проверка права: `user.has_permission("auth.users.view")` — объединение
-  `Role.permissions` всех ролей всех групп пользователя (админ — всегда,
-  аксиома).
+  `Role.permissions` всех ролей пользователя (админ — всегда, аксиома).
+
+### `user_roles` — роли пользователя (many-to-many)
+
+Роли назначаются **напрямую пользователю** (не группе):
+
+| Таблица | Назначение |
+|---------|-----------|
+| `user_roles` | связка «пользователь ↔ роль» (`user_id`, `role_id`) |
+
+- у пользователя может быть несколько ролей; права = объединение их `Role.permissions`;
+- новый пользователь по умолчанию получает роль `user`; встроенный администратор — роль `admin`;
+- **группы** (`groups` + `user_groups`) — это оргструктура/отделы; прав они **не дают**;
+- встроенная группа `users` (`is_builtin`) — «все пользователи»: новые пользователи попадают в неё автоматически (роль `user` при этом даёт отдельная запись в `user_roles`).
 
 ## Автопоиск эндпоинтов
 
@@ -246,14 +260,20 @@ if self.is_admin():
 Поэтому:
 - `require_route_permission` и `require_permission` просто вызывают
   `has_permission(...)` — отдельных `if user.is_admin()` в проверках нет;
-- бизнес-логика (включая `tickets`) проверяет права через
-  `user.has_permission("...")` — админ проходит автоматически;
+- бизнес-логика проверяет права через `user.has_permission("...")` —
+  админ проходит автоматически;
 - `Role.permissions` у роли `admin` **не заполняется** (список может быть пустым);
 - в `/auth/me` для фронта отдаётся флаг `is_admin: true` (см. ниже).
 
-Имена `admin` (роль, группа `admins`, логин встроенного админа) вынесены в
-`auth/constants.py` (`ADMIN_ROLE_NAME`, `ADMIN_GROUP_NAME`,
-`BUILTIN_ADMIN_USERNAME`) и защищены от переименования/удаления через API.
+Имена вынесены в `auth/constants.py` и защищены от переименования/удаления
+через API (`RoleBuiltin` для ролей `admin` и `user`, `GroupBuiltin` для
+встроенной группы `users`, `BUILTIN_ADMIN_USERNAME` — для удаления логина):
+
+- `ADMIN_ROLE_NAME` — роль администратора (аксиома всех прав);
+- `DEFAULT_ROLE_NAME` — роль по умолчанию для новых пользователей;
+- `DEFAULT_GROUP_NAME` — встроенная группа `users` (все новые пользователи);
+- `BUILTIN_ADMIN_USERNAME` — логин встроенного админа.
+
 ⚠️ На **существующей БД** их менять нельзя без миграции данных и правки фронта
 (фронт сравнивает имя роли со строкой `"admin"`) — подробнее в
 `docs/tech-debt.md`.
@@ -264,9 +284,9 @@ Middleware `PermissionsMiddleware` (`auth/middleware/permissions.py`) **удал
 
 ### «Повышающие» права
 
-Управление ролями, правами, группами и составом групп фактически позволяет
+Управление ролями, правами, пользователями и группами фактически позволяет
 выдавать полномочия (в т.ч. себе). Права `auth.roles.*`, `auth.permissions.*`,
-`auth.groups.roles`, `auth.groups.users`, `auth.users.groups` нужно раздавать
+`auth.users.roles`, `auth.users.groups`, `auth.groups.users` нужно раздавать
 осознанно. По умолчанию у роли `user` таких прав нет.
 
 ### Проверка по праву через Depends (точечно)
@@ -300,9 +320,9 @@ async def panel(user: User = Depends(require_permission("auth.users.view"))):
 ```python
 from auth.rbac import protected_router
 
-class TicketsModule:
+class ExampleModule:
     def __init__(self):
-        self.router = protected_router(prefix="/tickets")
+        self.router = protected_router(prefix="/orders")
 ```
 
 - все эндпоинты модуля защищены по умолчанию (fail-closed);
@@ -328,36 +348,43 @@ class TicketsModule:
 Фронт по `is_admin`/`permissions` скрывает кнопки и пункты меню. Реальную
 защиту делает `require_route_permission` на бэке (фронт — только для удобства).
 
-## Назначение групп пользователю
+## Назначение ролей и групп
 
-Права выдаются не напрямую, а через группы: роль привязывается к группе,
-а группа — к пользователю (модель «роль → группа → пользователь»).
-Права пользователя = объединение прав всех ролей всех его групп.
+**Роли → права.** Роли назначаются напрямую пользователю (`user_roles`), ролей
+может быть несколько. Права пользователя = объединение `Role.permissions` всех
+его ролей. Управлять можно с двух сторон (обе пишут в `user_roles`):
 
-Эндпоинты групп:
+| Метод | URL | Назначение |
+|-------|-----|------------|
+| `GET` | `/auth/admin/rest/users/{user_id}/roles` | роли пользователя |
+| `PUT` | `/auth/admin/rest/users/{user_id}/roles` | назначить роли (замена набора) |
+| `GET` | `/auth/admin/rest/roles/{role_id}/users` | пользователи роли |
+| `PUT` | `/auth/admin/rest/roles/{role_id}/users` | назначить пользователей роли (замена состава) |
+
+`PUT /users/{user_id}/roles` — тело `{"role_ids": [1, 3]}` (полный список);
+ответ — `{"roles": [ { "id": 2, "name": "operator", ... }, ... ]}`.
+`PUT /roles/{role_id}/users` — тело `{"user_ids": [10, 11]}`; меняется только
+членство в этой роли, другие роли пользователей не трогаются.
+
+Сервисные функции — `user_service.set_user_roles(db, user, role_ids)` и
+`role_service.set_role_users(db, role, user_ids)`. Защита: нельзя снять роль
+`admin` с последнего активного администратора (`cannot_remove_last_admin`).
+При создании пользователя всегда добавляется роль `user` по умолчанию.
+
+**Группы → оргструктура.** Группы (отделы/команды) прав не дают — они
+объединяют людей. Эндпоинты:
 
 | Метод | URL | Назначение |
 |-------|-----|------------|
 | `GET` | `/auth/admin/rest/users/{user_id}/groups` | группы пользователя |
 | `PUT` | `/auth/admin/rest/users/{user_id}/groups` | назначить группы (замена набора) |
+| `GET` | `/auth/admin/rest/groups/{group_id}/users` | участники группы |
+| `PUT` | `/auth/admin/rest/groups/{group_id}/users` | назначить участников (замена состава) |
 
-`PUT` принимает **полный** список id групп и делает его текущим:
-
-```json
-{ "group_ids": [1, 3] }
-```
-
-Ответ — `{"groups": [ { "id": 3, "name": "Отдел продаж", ... }, ... ]}`.
-
-Сервисная функция — `user_service.set_user_groups(db, user, group_ids)`.
-Метод `User.has_permission(name)` проверяет право через объединение
-`permissions` всех ролей всех групп пользователя (админ — любое право,
-аксиома).
-
-Новый пользователь всегда попадает в группу `users` (базовая группа «для всех
-вошедших») — и при создании (`create_user`), и при импорте из LDAP. При создании
-локального пользователя можно дополнительно назначить группы, передав `group_ids`
-в теле `POST /auth/admin/rest/users` (к `users` они добавляются).
+Новый пользователь (локальный и импортированный из LDAP) всегда попадает в
+встроенную группу `users`; при создании локального пользователя можно
+дополнительно передать `group_ids`. Группа `users` защищена от удаления и
+переименования (`group_builtin`).
 
 ## Принятые решения
 
@@ -367,6 +394,9 @@ class TicketsModule:
 | Хранение эндпоинтов | таблица `permissions` — каталог для админки (в проверке не участвует) |
 | Права роли | JSON-поле `Role.permissions` (список строк) |
 | Проверка прав роли | имена сверяются с каталогом `permissions`; неизвестные → 400 `unknown_permission` |
+| Источник прав | роли назначены пользователю напрямую (`user_roles`), ролей может быть несколько |
+| Роли по умолчанию | новый пользователь — роль `user` (и группа `users`); встроенный админ — роль `admin` |
+| Группы | оргструктура/отделы, прав не дают; `GET/PUT /groups/{id}/users` |
 | Проверка доступа | route-aware dependency `require_route_permission` (по сматченному маршруту) |
 | «Открыт» | `@public_endpoint` (не попадает в каталог и не проверяется RBAC) |
 | admin | аксиома: все права (в `User.has_permission`), `Role.permissions` не заполняется, в `/me` — `is_admin: true` |
@@ -381,18 +411,20 @@ class TicketsModule:
 GET  /auth/admin/rest/permissions                  — каталог эндпоинтов (чекбоксы)
 GET  /auth/admin/rest/roles/{id}/permissions       — права роли
 PUT  /auth/admin/rest/roles/{id}/permissions       — сохранить права роли (чекбоксы)
-GET  /auth/admin/rest/groups/{id}/roles            — роли группы
-PUT  /auth/admin/rest/groups/{id}/roles            — назначить роли группе (замена набора)
+GET  /auth/admin/rest/roles/{id}/users             — пользователи роли
+PUT  /auth/admin/rest/roles/{id}/users             — назначить пользователей роли (замена состава)
 GET  /auth/admin/rest/groups/{id}/users            — участники группы
-PUT  /auth/admin/rest/groups/{id}/users            — назначить участников группе (замена набора)
+PUT  /auth/admin/rest/groups/{id}/users            — назначить участников группе (замена состава)
+GET  /auth/admin/rest/users/{user_id}/roles        — роли пользователя
+PUT  /auth/admin/rest/users/{user_id}/roles        — назначить роли пользователю (замена набора)
 GET  /auth/admin/rest/users/{user_id}/groups       — группы пользователя
 PUT  /auth/admin/rest/users/{user_id}/groups       — назначить группы пользователю (замена набора)
 GET  /auth/me                                      — профиль + permissions + is_admin
 ```
 
 Права на эти эндпоинты: `auth.permissions.view`, `auth.roles.permissions`,
-`auth.groups.roles`, `auth.groups.users`, `auth.users.groups`
-(подробности распределения — выше).
+`auth.roles.users`, `auth.groups.users`, `auth.users.roles`,
+`auth.users.groups` (подробности распределения — выше).
 
 ### Форматы запросов/ответов
 

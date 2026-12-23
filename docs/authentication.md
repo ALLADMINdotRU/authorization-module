@@ -190,12 +190,15 @@ require_route_permission (auth/rbac.py) ← право по сматченном
 `@public_endpoint` (см. `docs/permissions.md`). Ролевые утилиты
 (`admin_required`, `require_role`, `require_any_role`) удалены.
 
-`get_current_user` грузит группы и их роли сразу
-(`.options(selectinload(User.groups).selectinload(Group.roles))`),
-чтобы `is_admin()` не делал ленивых запросов.
+`get_current_user` грузит роли и группы пользователя сразу
+(`.options(selectinload(User.roles), selectinload(User.groups))`), чтобы
+`is_admin()` / `has_permission()` не делали ленивых запросов. Роли назначены
+пользователю напрямую (`user_roles`) и являются источником прав; группы —
+оргструктура (прав не дают).
 
-> Роль администратора определяется константой `ADMIN_ROLE_NAME` (`auth/constants.py`).
-> Не переименовывать её/группу `admins`/логин `admin` на существующей БД —
+> Роль администратора определяется константой `ADMIN_ROLE_NAME` (`auth/constants.py`),
+> роль по умолчанию для новых пользователей — `DEFAULT_ROLE_NAME` (`user`).
+> Не переименовывать роль `admin`/роль `user`/логин `admin` на существующей БД —
 > см. `docs/tech-debt.md`.
 
 ## 11. Cookie-флаги

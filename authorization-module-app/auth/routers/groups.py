@@ -4,13 +4,12 @@
 """
 Роуты управления группами (доступ по правам auth.groups.*).
 
-Полный CRUD + назначение ролей и участников:
+Полный CRUD + назначение участников (группа — оргструктура, прав не даёт):
 - GET    /auth/admin/rest/groups           — список групп
 - POST   /auth/admin/rest/groups           — создать группу
 - GET    /auth/admin/rest/groups/{id}      — получить группу
 - PATCH  /auth/admin/rest/groups/{id}      — обновить группу (частично)
 - DELETE /auth/admin/rest/groups/{id}      — удалить группу
-- GET/PUT /auth/admin/rest/groups/{id}/roles   — роли группы
 - GET/PUT /auth/admin/rest/groups/{id}/users   — участники группы
 """
 
@@ -20,7 +19,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..deps import get_db
 from ..schemas import (
     GroupCreate, GroupRead, GroupUpdate, Page,
-    GroupRolesRead, GroupRolesUpdate,
     GroupUsersRead, GroupUsersUpdate,
 )
 from ..services import group_service
@@ -92,28 +90,6 @@ async def delete_group(group_id: int, db: AsyncSession = Depends(get_db)):
         raise GroupNotFound(group_id)
     await group_service.delete_group(db, group)
     return None   # 204 No Content — тела нет
-
-
-# ═══════════════════════════════════════════════════════════════
-# РОЛИ ГРУППЫ (назначение ролей)
-# ═══════════════════════════════════════════════════════════════
-@router.get("/{group_id}/roles", response_model=GroupRolesRead)
-async def get_group_roles(group_id: int, db: AsyncSession = Depends(get_db)):
-    """Получить список ролей группы."""
-    group = await group_service.get_group_by_id(db, group_id)
-    if not group:
-        raise GroupNotFound(group_id)
-    return GroupRolesRead(roles=group.roles)
-
-
-@router.put("/{group_id}/roles", response_model=GroupRolesRead)
-async def assign_group_roles(group_id: int, data: GroupRolesUpdate, db: AsyncSession = Depends(get_db)):
-    """Назначить роли группе (полная замена списка)."""
-    group = await group_service.get_group_by_id(db, group_id)
-    if not group:
-        raise GroupNotFound(group_id)
-    group = await group_service.set_group_roles(db, group, data.role_ids)
-    return GroupRolesRead(roles=group.roles)
 
 
 # ═══════════════════════════════════════════════════════════════

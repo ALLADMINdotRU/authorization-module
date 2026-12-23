@@ -12,7 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..deps import get_db
 from ..models import User
-from ..schemas import UserCreate, UserRead, UserAdminRead, UserUpdate, Page, PhotoRead, UserGroupsUpdate, UserGroupsRead
+from ..schemas import (
+    UserCreate, UserRead, UserAdminRead, UserUpdate, Page, PhotoRead,
+    UserGroupsUpdate, UserGroupsRead,
+    UserRolesUpdate, UserRolesRead,
+)
 from ..security import get_current_active_user
 from ..services import user_service, photo_service
 from ..exceptions import UserNotFound, UserNotDeleted, InvalidPhoto
@@ -75,8 +79,9 @@ async def create_user(data: UserCreate, db: AsyncSession = Depends(get_db)):
     """
     Создать пользователя.
 
-    В теле можно передать group_ids — выбранные группы; базовая группа "users"
-    назначается всегда. Response — UserAdminRead (с полем groups).
+    По умолчанию пользователь всегда попадает в группу "users" и получает
+    роль "user". В теле можно передать group_ids (доп. группы) и role_ids
+    (доп. роли). Response — UserAdminRead (с полями groups и roles).
     """
     return await user_service.create_user(db, **data.model_dump())
 
@@ -93,24 +98,29 @@ async def get_user(user_id: int, db: AsyncSession = Depends(get_db)):
 @router.patch("/{user_id}", response_model=UserRead)
 async def update_user(user_id: int, data: UserUpdate, db: AsyncSession = Depends(get_db)):
     """
-    Обновить пользователя (частично) + при необходимости его группы.
+    Обновить пользователя (частично) + при необходимости его группы и роли.
 
-    group_ids передаётся отдельным полем:
-    - поле отсутствует → группы не трогаем;
-    - [] → очистить все группы;
+    group_ids / role_ids передаются отдельными полями:
+    - поле отсутствует → не трогаем;
+    - [] → очистить;
     - [1, 3] → заменить на указанные.
     """
     user = await user_service.get_user_by_id(db, user_id)
     if not user:
         raise UserNotFound(user_id)
 
-    # Разделяем: group_ids — отдельно, остальное — поля профиля
+    # Разделяем: group_ids и role_ids — отдельно, остальное — поля профиля
     payload = data.model_dump(exclude_unset=True)
     group_ids = payload.pop("group_ids", None)
+    role_ids = payload.pop("role_ids", None)
 
     # Группы присланы явно (даже пустым списком) → заменяем
     if group_ids is not None:
         user = await user_service.set_user_groups(db, user, group_ids)
+
+    # Роли присланы явно → заменяем (с защитой последнего админа)
+    if role_ids is not None:
+        user = await user_service.set_user_roles(db, user, role_ids)
 
     # Остальные поля профиля — если есть что обновлять
     if payload:
@@ -255,3 +265,58 @@ async def assign_groups(
 
     user = await user_service.set_user_groups(db, user, data.group_ids)
     return UserGroupsRead(groups=user.groups)
+
+
+# ═══════════════════════════════════════════════════════════════
+# РОЛИ ПОЛЬЗОВАТЕЛЯ (назначение ролей)
+# ═══════════════════════════════════════════════════════════════
+@router.get("/{user_id}/roles", response_model=UserRolesRead)
+async def get_user_roles(
+    user_id: int,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Получить роли пользователя.
+
+    Args:
+        user_id: id пользователя, чьи роли смотрим
+        db: асинхронная сессия БД
+
+    Raises:
+        UserNotFound: если пользователь не найден
+    """
+    user = await user_service.get_user_by_id(db, user_id)
+    if not user:
+        raise UserNotFound(user_id)
+    return UserRolesRead(roles=user.roles)
+
+
+@router.put("/{user_id}/roles", response_model=UserRolesRead)
+async def assign_user_roles(
+    user_id: int,
+    data: UserRolesUpdate,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Назначить роли пользователю (полная замена набора).
+
+    Принимает итоговый список id ролей и делает его текущим набором ролей
+    пользователя. Защита: нельзя снять роль admin с последнего активного
+    администратора (400 cannot_remove_last_admin).
+
+    Args:
+        user_id: id пользователя, которому назначаем роли
+        data: тело запроса с полем role_ids (например {"role_ids": [1, 3]})
+        db: асинхронная сессия БД
+
+    Raises:
+        UserNotFound: если пользователь не найден
+        RoleNotFound: если какой-то role_id не существует
+        CannotRemoveLastAdmin: попытка снять роль admin с последнего админа
+    """
+    user = await user_service.get_user_by_id(db, user_id)
+    if not user:
+        raise UserNotFound(user_id)
+
+    user = await user_service.set_user_roles(db, user, data.role_ids)
+    return UserRolesRead(roles=user.roles)

@@ -14,11 +14,23 @@ import logging
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
-from ..constants import ADMIN_ROLE_NAME
-from ..models import Role
-from ..exceptions import RoleAlreadyExists, RoleBuiltin, RoleInUse, UnknownPermission
+from ..constants import ADMIN_ROLE_NAME, DEFAULT_ROLE_NAME
+from ..models import Role, User
+from ..exceptions import (
+    RoleAlreadyExists,
+    RoleBuiltin,
+    RoleInUse,
+    UnknownPermission,
+    UserNotFound,
+    CannotRemoveLastAdmin,
+)
 from . import permission_service
+
+# Системные роли: их нельзя переименовать/удалить (иначе сломается аксиома
+# админа или назначение роли по умолчанию новым пользователям).
+PROTECTED_ROLE_NAMES = {ADMIN_ROLE_NAME, DEFAULT_ROLE_NAME}
 
 logger = logging.getLogger(__name__)   # логгер "auth.services.role_service"
 
@@ -67,8 +79,28 @@ async def get_all_roles(
 
 
 async def get_role_by_id(db: AsyncSession, role_id: int) -> Role | None:
-    """Найти роль по ID (или None, если не найдена)."""
-    return await db.get(Role, role_id)
+    """
+    Найти роль по ID (с подгруженными пользователями роли).
+
+    Важно: select + populate_existing, а не db.get. Роль может уже лежать
+    в identity map сессии (например, загружена как current_user.roles) — тогда
+    db.get(options=...) не перечитает связи, и role.users упадёт с
+    MissingGreenlet в async.
+
+    Args:
+        db: сессия БД
+        role_id: id роли
+
+    Returns:
+        Role или None, если не найдена
+    """
+    result = await db.execute(
+        select(Role)
+        .where(Role.id == role_id)
+        .options(selectinload(Role.users))
+        .execution_options(populate_existing=True)
+    )
+    return result.scalar_one_or_none()
 
 
 async def create_role(db: AsyncSession, name: str, description: str | None = None) -> Role:
@@ -105,18 +137,18 @@ async def update_role(db: AsyncSession, role: Role, **kwargs) -> Role:
     """
     Обновить роль (переданными полями).
 
-    Системную роль администратора (ADMIN_ROLE_NAME) переименовать нельзя —
-    иначе сломается аксиома «администратор имеет все права» (User.is_admin
-    ищет роль по имени). Описание менять можно.
+    Системные роли (admin, user) переименовать нельзя — иначе сломается
+    аксиома «администратор имеет все права» или роль по умолчанию для новых
+    пользователей (имена ищутся по константам). Описание менять можно.
 
     Raises:
-        RoleBuiltin: попытка переименовать роль администратора
+        RoleBuiltin: попытка переименовать системную роль
         RoleAlreadyExists: новое имя уже занято
     """
-    # ── Защита роли администратора от переименования ──
+    # ── Защита системных ролей от переименования ──
     new_name = kwargs.get("name")
-    if role.name == ADMIN_ROLE_NAME and new_name is not None and new_name != ADMIN_ROLE_NAME:
-        logger.warning("Попытка переименовать роль администратора '%s' → '%s'", role.name, new_name)
+    if role.name in PROTECTED_ROLE_NAMES and new_name is not None and new_name != role.name:
+        logger.warning("Попытка переименовать системную роль '%s' → '%s'", role.name, new_name)
         raise RoleBuiltin(role.name)
 
     for field, value in kwargs.items():
@@ -138,22 +170,29 @@ async def delete_role(db: AsyncSession, role: Role) -> None:
     """
     Удалить роль.
 
-    Роль администратора удалить нельзя — RoleBuiltin.
+    Системную роль (admin, user) удалить нельзя — RoleBuiltin.
 
     Raises:
-        RoleBuiltin: попытка удалить роль администратора
-        RoleInUse: роль ещё назначена группам
+        RoleBuiltin: попытка удалить системную роль
+        RoleInUse: роль ещё назначена пользователям
     """
-    # ── Защита роли администратора от удаления ──
-    if role.name == ADMIN_ROLE_NAME:
-        logger.warning("Попытка удалить роль администратора '%s' (id=%s)", role.name, role.id)
+    # ── Защита системных ролей от удаления ──
+    if role.name in PROTECTED_ROLE_NAMES:
+        logger.warning("Попытка удалить системную роль '%s' (id=%s)", role.name, role.id)
         raise RoleBuiltin(role.name)
+
+    # ── Роль, назначенная пользователям, не удаляется (RoleInUse) ──
+    # Проверяем явно: ORM сам удалил бы связи в user_roles и роль пропала бы
+    # «тихо», лишив пользователей прав.
+    if role.users:
+        logger.warning("Попытка удалить роль '%s' (id=%s), которая назначена пользователям", role.name, role.id)
+        raise RoleInUse(role.name)
 
     try:
         await db.delete(role)
         await db.commit()
     except IntegrityError:
-        # роль назначена пользователям → БД запрещает удаление (внешний ключ)
+        # защита от гонки: роль успели назначить пользователям между проверкой и удалением
         await db.rollback()
         logger.warning("Попытка удалить роль '%s' (id=%s), которая используется", role.name, role.id)
         raise RoleInUse(role.name)
@@ -211,4 +250,57 @@ async def set_permissions(db: AsyncSession, role: Role, permissions: list[str]) 
 
     logger.info("Права роли '%s' обновлены (%d прав)", role.name, len(permissions))
     return role
+
+
+# ═══════════════════════════════════════════════════════════════
+# НАЗНАЧЕНИЕ ПОЛЬЗОВАТЕЛЕЙ РОЛИ (обратная сторона user_roles)
+# ═══════════════════════════════════════════════════════════════
+async def set_role_users(db: AsyncSession, role: Role, user_ids: list[int]) -> Role:
+    """
+    Заменить состав пользователей роли списком user_ids (полностью).
+
+    Меняется только членство в ЭТОЙ роли; другие роли пользователей не
+    затрагиваются. Защита: у роли администратора должен остаться хотя бы
+    один активный неудалённый пользователь — иначе система останется без
+    администраторов.
+
+    Args:
+        db: асинхронная сессия БД
+        role: роль, чьих пользователей меняем
+        user_ids: список id пользователей, которые должны иметь эту роль
+
+    Raises:
+        UserNotFound: если хотя бы один user_id не существует в БД
+        CannotRemoveLastAdmin: попытка оставить роль admin без активных админов
+
+    Returns:
+        Role — роль с обновлённым списком пользователей (перечитана из БД)
+    """
+    # ── 1. Загружаем пользователей и проверяем, что ВСЕ существуют ──
+    if user_ids:
+        result = await db.execute(select(User).where(User.id.in_(user_ids)))
+        users = list(result.scalars().all())
+    else:
+        users = []
+
+    found_ids = {u.id for u in users}
+    missing = sorted(set(user_ids) - found_ids)
+    if missing:
+        raise UserNotFound(missing[0])
+
+    # ── 2. Защита: роль admin не должна остаться без активных пользователей ──
+    if role.name == ADMIN_ROLE_NAME:
+        remaining_admins = [u for u in users if u.is_active and not u.is_deleted]
+        if not remaining_admins:
+            logger.warning(
+                "Попытка оставить роль '%s' без активных администраторов", role.name,
+            )
+            raise CannotRemoveLastAdmin()
+
+    # ── 3. Заменяем состав роли ──
+    role.users = users
+    await db.commit()
+
+    logger.info("Пользователи роли '%s' (id=%s) обновлены: %s", role.name, role.id, user_ids)
+    return await get_role_by_id(db, role.id)
 
