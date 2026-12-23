@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import AdminPanelSettingsOutlined from "@mui/icons-material/AdminPanelSettingsOutlined"
 import PeopleOutlined from "@mui/icons-material/PeopleOutlined"
-import { FormSection } from "../../../shared/ui/form"
+import { FormSection } from "../form"
 import { useState } from "react"
 import {
   Alert,
@@ -19,14 +19,15 @@ import type { Role } from "../../../entities/role"
 import { useListRolesQuery } from "../../../entities/role"
 import type { UserProfile } from "../../../entities/user"
 import { useListUsersQuery } from "../../../entities/user"
-import { getApiErrorDetail } from "../../../shared/api/baseApi"
-import { ListProgress } from "../../../shared/ui/list-sort"
+import { getApiErrorDetail } from "../../api/baseApi"
+import { ListProgress } from "../list-sort"
 
 type Option = { id: number; label: string; description?: string | null }
 type SelectionProps = {
   selected: Set<number>
   onChange: (selection: Set<number>) => void
   disabled: boolean
+  lockedIds?: Set<number>
 }
 
 const AssignmentPicker = ({
@@ -37,6 +38,7 @@ const AssignmentPicker = ({
   selected,
   onChange,
   disabled,
+  lockedIds,
   page,
   pages,
   onPageChange,
@@ -114,7 +116,7 @@ const AssignmentPicker = ({
                 control={
                   <Checkbox
                     size="small"
-                    disabled={disabled}
+                    disabled={disabled || lockedIds?.has(option.id)}
                     checked={selected.has(option.id)}
                     onChange={(_, checked) => {
                       const next = new Set(selected)
@@ -149,7 +151,7 @@ const AssignmentPicker = ({
   )
 }
 
-export const GroupRolesPicker = ({
+export const RolesPicker = ({
   assigned,
   ...props
 }: SelectionProps & { assigned: Role[] }) => {
@@ -169,7 +171,7 @@ export const GroupRolesPicker = ({
   return (
     <AssignmentPicker
       {...props}
-      title={t("groups.roles")}
+      title={t("roles.title")}
       icon={<AdminPanelSettingsOutlined />}
       assigned={assigned.map(toOption)}
       options={(query.currentData?.items ?? []).map(toOption)}
@@ -185,10 +187,11 @@ export const GroupRolesPicker = ({
   )
 }
 
-export const GroupUsersPicker = ({
+export const UsersPicker = ({
   assigned,
+  title,
   ...props
-}: SelectionProps & { assigned: UserProfile[] }) => {
+}: SelectionProps & { assigned: UserProfile[]; title?: string }) => {
   const { t } = useTranslation()
   const [page, setPage] = useState(1)
   const query = useListUsersQuery({
@@ -206,7 +209,7 @@ export const GroupUsersPicker = ({
   return (
     <AssignmentPicker
       {...props}
-      title={t("groups.members")}
+      title={title ?? t("groups.members")}
       icon={<PeopleOutlined />}
       assigned={assigned.map(toOption)}
       options={(query.currentData?.items ?? []).map(toOption)}

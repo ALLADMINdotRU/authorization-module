@@ -174,6 +174,7 @@ export const handleLdap = (
         is_deleted: false,
         deleted_at: null,
         deleted_by: null,
+        role_ids: [2],
         group_ids: [1],
       } satisfies MockUser
       db.users.set(user.id, user)

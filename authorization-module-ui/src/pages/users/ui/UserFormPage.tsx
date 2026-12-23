@@ -1,3 +1,5 @@
+import { RolesPicker } from "../../../shared/ui/assignments"
+import { useListRolesQuery } from "../../../entities/role"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 import type { SubmitEvent } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -114,6 +116,11 @@ const UserForm = ({ id }: { id?: string }) => {
   const userId = isEdit ? Number(id) : undefined
 
   const userQuery = useGetUserQuery(userId ?? skipToken)
+  const rolesQuery = useListRolesQuery(
+    { page: 1, limit: 100 },
+    { skip: isEdit },
+  )
+  const [roleSelection, setRoleSelection] = useState<Set<number>>()
   const groupsQuery = useListUserGroupOptionsQuery(undefined)
   const accessQuery = useListUsersQuery(
     isEdit ? skipToken : { include_deleted: false, limit: 1 },
@@ -138,9 +145,22 @@ const UserForm = ({ id }: { id?: string }) => {
     (isEdit ? user?.groups : defaultGroups)?.map(group => group.id),
   )
   const groupIds = new Set([...(selection ?? assignedIds), ...defaultGroupIds])
+  const defaultRoles = isEdit
+    ? []
+    : (rolesQuery.currentData?.items ?? []).filter(role => role.name === "user")
+  const assignedRoles = user?.roles ?? defaultRoles
+  const roleIds = new Set([
+    ...(roleSelection ?? assignedRoles.map(role => role.id)),
+    ...defaultRoles.map(role => role.id),
+  ])
+  const rolesChanged =
+    roleSelection !== undefined &&
+    (roleIds.size !== assignedRoles.length ||
+      assignedRoles.some(role => !roleIds.has(role.id)))
   const savedUser = useRef<{
     id: number
-    data: Omit<UserCreate, "group_ids" | "auth_method">
+    data: Omit<UserCreate, "group_ids" | "role_ids" | "auth_method">
+    roleIds: Set<number>
     groupIds: Set<number>
   }>(undefined)
 
@@ -168,6 +188,7 @@ const UserForm = ({ id }: { id?: string }) => {
   const hasChanges =
     Object.keys(dirtyFields).length > 0 ||
     photo !== undefined ||
+    rolesChanged ||
     (selection !== undefined &&
       (selection.size !== assignedIds.size ||
         Array.from(selection).some(groupId => !assignedIds.has(groupId))))
@@ -192,7 +213,7 @@ const UserForm = ({ id }: { id?: string }) => {
   }, [user, reset])
 
   const onSubmit = async (values: UserFormValues) => {
-    const data: Omit<UserCreate, "group_ids" | "auth_method"> = {
+    const data: Omit<UserCreate, "group_ids" | "role_ids" | "auth_method"> = {
       username: values.username.trim(),
       password: toNullable(values.password),
       email: toNullable(values.email),
@@ -214,6 +235,7 @@ const UserForm = ({ id }: { id?: string }) => {
         const created = await createUser({
           ...data,
           auth_method: "local",
+          ...(roleSelection ? { role_ids: Array.from(roleIds) } : {}),
           ...(selection ? { group_ids: Array.from(groupIds) } : {}),
         }).unwrap()
         savedId = created.id
@@ -222,11 +244,18 @@ const UserForm = ({ id }: { id?: string }) => {
         )
       } else {
         const fields = Object.keys(data) as (keyof typeof data)[]
-        const changedFields = fields.filter(key =>
-          previousSave
+        const changedFields = fields.filter(key => {
+          if (key === "password") {
+            return (
+              authMethod === "local" &&
+              data.password !== null &&
+              data.password !== previousSave?.data.password
+            )
+          }
+          return previousSave
             ? previousSave.data[key] !== data[key]
-            : dirtyFields[key],
-        )
+            : dirtyFields[key]
+        })
         const patch: UserUpdate = Object.fromEntries(
           changedFields.map(key => [key, data[key]]),
         )
@@ -238,11 +267,25 @@ const UserForm = ({ id }: { id?: string }) => {
         ) {
           patch.group_ids = Array.from(groupIds)
         }
+        const originalRoles =
+          previousSave?.roleIds ?? new Set(assignedRoles.map(role => role.id))
+        if (
+          roleSelection &&
+          (roleIds.size !== originalRoles.size ||
+            Array.from(roleIds).some(id => !originalRoles.has(id)))
+        ) {
+          patch.role_ids = Array.from(roleIds)
+        }
         if (Object.keys(patch).length) {
           await updateUser({ id: savedId, data: patch }).unwrap()
         }
       }
-      savedUser.current = { id: savedId, data, groupIds: savedGroupIds }
+      savedUser.current = {
+        id: savedId,
+        data,
+        groupIds: savedGroupIds,
+        roleIds: new Set(roleIds),
+      }
     } catch (error) {
       setSubmitErrorDetail(
         getApiErrorDetail(
@@ -381,6 +424,12 @@ const UserForm = ({ id }: { id?: string }) => {
               iconPosition="start"
               sx={{ textTransform: "none", minHeight: 56 }}
             />
+            <Tab
+              id={`${tabsId}-roles-tab`}
+              aria-controls={`${tabsId}-roles-panel`}
+              label={t("roles.title")}
+              sx={{ textTransform: "none", minHeight: 56 }}
+            />
           </Tabs>
         </Card>
         <Box
@@ -415,7 +464,6 @@ const UserForm = ({ id }: { id?: string }) => {
                 <UserPhotoField
                   authMethod={authMethod}
                   displayName={displayName}
-                  username={username.trim()}
                   photo={photo}
                   savedPhotoUrl={user && getUserPhotoUrl(user)}
                   canEdit={canEditPhoto}
@@ -648,6 +696,24 @@ const UserForm = ({ id }: { id?: string }) => {
           hidden={activeTab !== 1}
         >
           {groupsSection}
+        </Box>
+        <Box
+          role="tabpanel"
+          id={`${tabsId}-roles-panel`}
+          aria-labelledby={`${tabsId}-roles-tab`}
+          hidden={activeTab !== 2}
+        >
+          {activeTab === 2 && (
+            <RolesPicker
+              assigned={assignedRoles}
+              selected={roleIds}
+              onChange={setRoleSelection}
+              disabled={isSubmitting}
+              lockedIds={
+                isEdit ? undefined : new Set(defaultRoles.map(role => role.id))
+              }
+            />
+          )}
         </Box>
         <FormActions
           backTo="/users"

@@ -1,6 +1,5 @@
 import { baseApi } from "../../../shared/api/baseApi"
 import type { Page } from "../../../shared/api/types"
-import type { Role } from "../../role"
 import type { UserProfile } from "../../user"
 import type {
   Group,
@@ -48,25 +47,6 @@ export const groupApi = baseApi.injectEndpoints({
           ? []
           : [groupsListTag, { type: "Groups", id }, "Users", "Profile"],
     }),
-    getGroupRoles: build.query<{ roles: Role[] }, number>({
-      query: id => `/auth/admin/rest/groups/${String(id)}/roles`,
-      keepUnusedDataFor: 0,
-      providesTags: (_result, _error, id) => [
-        { type: "Groups", id: `roles-${String(id)}` },
-      ],
-    }),
-    setGroupRoles: build.mutation<
-      { roles: Role[] },
-      { id: number; role_ids: number[] }
-    >({
-      query: ({ id, role_ids }) => ({
-        url: `/auth/admin/rest/groups/${String(id)}/roles`,
-        method: "PUT",
-        body: { role_ids },
-      }),
-      invalidatesTags: (_result, error, { id }) =>
-        error ? [] : [{ type: "Groups", id: `roles-${String(id)}` }, "Profile"],
-    }),
     getGroupUsers: build.query<{ users: UserProfile[] }, number>({
       query: id => `/auth/admin/rest/groups/${String(id)}/users`,
       keepUnusedDataFor: 0,
@@ -98,8 +78,6 @@ export const {
   useCreateGroupMutation,
   useUpdateGroupMutation,
   useDeleteGroupMutation,
-  useGetGroupRolesQuery,
-  useSetGroupRolesMutation,
   useGetGroupUsersQuery,
   useSetGroupUsersMutation,
 } = groupApi

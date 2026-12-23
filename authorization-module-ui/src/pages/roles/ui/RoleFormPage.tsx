@@ -1,3 +1,8 @@
+import { UsersPicker } from "../../../shared/ui/assignments"
+import {
+  useGetRoleUsersQuery,
+  useSetRoleUsersMutation,
+} from "../../../entities/role"
 import BadgeOutlined from "@mui/icons-material/BadgeOutlined"
 import SecurityOutlined from "@mui/icons-material/SecurityOutlined"
 import {
@@ -6,7 +11,7 @@ import {
   FormActions,
   formColumns,
 } from "../../../shared/ui/form"
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import type { SubmitEvent } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import {
@@ -14,6 +19,8 @@ import {
   Box,
   CircularProgress,
   Stack,
+  Tabs,
+  Tab,
   TextField,
   Typography,
 } from "@mui/material"
@@ -57,6 +64,17 @@ const RoleForm = ({ role }: { role?: Role }) => {
   const [updateRole, { isLoading: isUpdating }] = useUpdateRoleMutation()
   const [submitError, setSubmitError] = useState(false)
 
+  const [activeTab, setActiveTab] = useState(0)
+  const [selectedUsers, setSelectedUsers] = useState<Set<number>>()
+  const [savedRole, setSavedRole] = useState(role)
+  const usersQuery = useGetRoleUsersQuery(role?.id ?? skipToken, {
+    skip: activeTab !== 1,
+  })
+  const [setRoleUsers] = useSetRoleUsersMutation()
+  const savedUsers = useRef<Set<number> | undefined>(undefined)
+  const [savingUsers, setSavingUsers] = useState(false)
+  const [errorDetail, setErrorDetail] = useState<string>()
+  const builtin = role?.name === "admin" || role?.name === "user"
   const schema = useMemo(() => buildRoleSchema(t), [t])
 
   const {
@@ -73,7 +91,7 @@ const RoleForm = ({ role }: { role?: Role }) => {
     },
   })
 
-  const isSubmitting = isCreating || isUpdating
+  const isSubmitting = isCreating || isUpdating || savingUsers
   const canSubmit = !isSubmitting && (isAdminRole || permissions !== undefined)
 
   const onSubmit = async (values: RoleFormValues) => {
@@ -85,24 +103,63 @@ const RoleForm = ({ role }: { role?: Role }) => {
       permissions: [...new Set(values.permissions)].sort(),
     }
     try {
-      if (role) {
-        await updateRole({ id: role.id, data }).unwrap()
-      } else {
-        await createRole(data).unwrap()
+      setSavingUsers(true)
+      const payload = builtin
+        ? { description: data.description, permissions: data.permissions }
+        : data
+      const result = savedRole
+        ? await updateRole({ id: savedRole.id, data: payload }).unwrap()
+        : await createRole(data).unwrap()
+      setSavedRole(result)
+      if (
+        selectedUsers &&
+        (savedUsers.current?.size !== selectedUsers.size ||
+          Array.from(selectedUsers).some(id => !savedUsers.current?.has(id)))
+      ) {
+        await setRoleUsers({
+          id: result.id,
+          user_ids: Array.from(selectedUsers),
+        }).unwrap()
+        savedUsers.current = new Set(selectedUsers)
       }
       await navigate("/roles")
-    } catch {
+    } catch (error) {
+      setErrorDetail(
+        getApiErrorDetail(
+          typeof error === "object" && error !== null && "data" in error
+            ? error.data
+            : undefined,
+        ),
+      )
       setSubmitError(true)
+    } finally {
+      setSavingUsers(false)
     }
   }
 
   const handleFormSubmit = (event: SubmitEvent<HTMLFormElement>) => {
-    void handleSubmit(onSubmit)(event)
+    void handleSubmit(onSubmit, () => {
+      setActiveTab(0)
+    })(event)
   }
 
   return (
     <FormLayout onSubmit={handleFormSubmit}>
-      <Box sx={formColumns}>
+      <Tabs
+        value={activeTab}
+        onChange={(_, value: number) => {
+          setActiveTab(value)
+        }}
+        aria-label={t("userForm.sections")}
+      >
+        <Tab label={t("userForm.dataTab")} />
+        <Tab label={t("users.title")} />
+      </Tabs>
+      <Box
+        role="tabpanel"
+        hidden={activeTab !== 0}
+        sx={{ ...formColumns, display: activeTab === 0 ? "grid" : "none" }}
+      >
         <FormSection title={t("common.details")} icon={<BadgeOutlined />}>
           <Stack spacing={2}>
             <TextField
@@ -113,7 +170,7 @@ const RoleForm = ({ role }: { role?: Role }) => {
               error={!!errors.name}
               helperText={errors.name?.message}
               required
-              disabled={isSubmitting}
+              disabled={isSubmitting || builtin}
             />
             <TextField
               size="small"
@@ -161,8 +218,40 @@ const RoleForm = ({ role }: { role?: Role }) => {
           )}
         </FormSection>
       </Box>
+      <Box role="tabpanel" hidden={activeTab !== 1}>
+        {activeTab === 1 &&
+          (role && !usersQuery.currentData ? (
+            usersQuery.error ? (
+              <Alert severity="error">
+                {getApiErrorDetail(
+                  "data" in usersQuery.error
+                    ? usersQuery.error.data
+                    : undefined,
+                ) ?? t("users.loadError")}
+              </Alert>
+            ) : (
+              <CircularProgress />
+            )
+          ) : (
+            <UsersPicker
+              title={t("users.title")}
+              assigned={usersQuery.currentData?.users ?? []}
+              selected={
+                selectedUsers ??
+                new Set(usersQuery.currentData?.users.map(user => user.id))
+              }
+              onChange={setSelectedUsers}
+              disabled={isSubmitting}
+            />
+          ))}
+      </Box>
       <FormActions backTo="/roles" saving={isSubmitting} disabled={!canSubmit}>
-        {submitError && <SaveErrorAlert />}
+        {submitError && (
+          <SaveErrorAlert>
+            <Box component="span">{t("common.saveError")}</Box>
+            {errorDetail && <>: {errorDetail}</>}
+          </SaveErrorAlert>
+        )}
       </FormActions>
     </FormLayout>
   )

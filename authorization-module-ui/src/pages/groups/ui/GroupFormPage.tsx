@@ -21,14 +21,11 @@ import { useNavigate, useParams } from "react-router-dom"
 import {
   useCreateGroupMutation,
   useGetGroupQuery,
-  useGetGroupRolesQuery,
   useGetGroupUsersQuery,
-  useSetGroupRolesMutation,
   useSetGroupUsersMutation,
   useUpdateGroupMutation,
 } from "../../../entities/group"
 import type { Group, GroupUpdate } from "../../../entities/group"
-import type { Role } from "../../../entities/role"
 import type { UserProfile } from "../../../entities/user"
 import {
   getApiErrorDetail,
@@ -36,35 +33,31 @@ import {
 } from "../../../shared/api/baseApi"
 import { AccessDenied } from "../../../shared/ui/access-denied"
 import { SaveErrorAlert } from "../../../shared/ui/save-error-alert"
-import { GroupRolesPicker, GroupUsersPicker } from "./GroupAssignments"
+import { UsersPicker as GroupUsersPicker } from "../../../shared/ui/assignments"
 
 const sameIds = (left: Set<number>, right: Set<number>) =>
   left.size === right.size && Array.from(left).every(id => right.has(id))
 
 const GroupForm = ({
   group,
-  roles = [],
   users = [],
 }: {
   group?: Group
-  roles?: Role[]
   users?: UserProfile[]
 }) => {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [name, setName] = useState(group?.name ?? "")
   const [description, setDescription] = useState(group?.description ?? "")
-  const [roleIds, setRoleIds] = useState(new Set(roles.map(role => role.id)))
   const [userIds, setUserIds] = useState(new Set(users.map(user => user.id)))
   const [error, setError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [savedPart, setSavedPart] = useState(false)
   // Each endpoint commits separately. Retain successful steps so retries do not
   // create a second group or overwrite an already saved assignment.
-  const saved = useRef({ group, roleIds, userIds })
+  const saved = useRef({ group, userIds })
   const [createGroup] = useCreateGroupMutation()
   const [updateGroup] = useUpdateGroupMutation()
-  const [setGroupRoles] = useSetGroupRolesMutation()
   const [setGroupUsers] = useSetGroupUsersMutation()
 
   const onSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
@@ -97,11 +90,6 @@ const GroupForm = ({
       }
       saved.current.group = previous
       const id = previous.id
-      if (!sameIds(roleIds, saved.current.roleIds)) {
-        await setGroupRoles({ id, role_ids: Array.from(roleIds) }).unwrap()
-        saved.current.roleIds = new Set(roleIds)
-        setSavedPart(true)
-      }
       if (!sameIds(userIds, saved.current.userIds)) {
         await setGroupUsers({ id, user_ids: Array.from(userIds) }).unwrap()
         saved.current.userIds = new Set(userIds)
@@ -167,12 +155,6 @@ const GroupForm = ({
           </Stack>
         </FormSection>
         <Stack spacing={2.5} sx={{ minWidth: 0 }}>
-          <GroupRolesPicker
-            assigned={roles}
-            selected={roleIds}
-            onChange={setRoleIds}
-            disabled={isSaving}
-          />
           <GroupUsersPicker
             assigned={users}
             selected={userIds}
@@ -198,14 +180,11 @@ export const GroupFormPage = () => {
   const { id } = useParams()
   const queryId = id === undefined ? skipToken : Number(id)
   const group = useGetGroupQuery(queryId)
-  const roles = useGetGroupRolesQuery(queryId)
   const users = useGetGroupUsersQuery(queryId)
-  const ready =
-    id === undefined ||
-    (group.currentData && roles.currentData && users.currentData)
-  const error = !ready ? (group.error ?? roles.error ?? users.error) : undefined
+  const ready = id === undefined || (group.currentData && users.currentData)
+  const error = !ready ? (group.error ?? users.error) : undefined
 
-  if (!ready && [group.error, roles.error, users.error].some(isForbiddenError))
+  if (!ready && [group.error, users.error].some(isForbiddenError))
     return <AccessDenied />
   if (error)
     return (
@@ -217,7 +196,6 @@ export const GroupFormPage = () => {
             color="inherit"
             onClick={() => {
               if (group.error) void group.refetch()
-              if (roles.error) void roles.refetch()
               if (users.error) void users.refetch()
             }}
           >
@@ -229,10 +207,7 @@ export const GroupFormPage = () => {
           t("groups.loadError")}
       </Alert>
     )
-  if (
-    id !== undefined &&
-    (!group.currentData || !roles.currentData || !users.currentData)
-  )
+  if (id !== undefined && (!group.currentData || !users.currentData))
     return (
       <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
         <CircularProgress aria-label={t("common.loading")} />
@@ -242,7 +217,6 @@ export const GroupFormPage = () => {
     <GroupForm
       key={id ?? "create"}
       group={group.currentData}
-      roles={roles.currentData?.roles}
       users={users.currentData?.users}
     />
   )

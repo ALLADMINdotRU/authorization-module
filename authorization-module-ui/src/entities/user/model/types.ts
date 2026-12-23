@@ -1,3 +1,4 @@
+import type { Role } from "../../role/model/types"
 import type { ListSort } from "../../../shared/api/types"
 import type { Group } from "../../group/model/types"
 export type { Group } from "../../group/model/types"
@@ -22,6 +23,7 @@ export type UserProfile = {
 }
 
 export type User = UserProfile & {
+  roles?: Role[]
   groups?: Group[]
   is_deleted: boolean
   deleted_at: string | null
@@ -29,6 +31,7 @@ export type User = UserProfile & {
 }
 
 export type UserCreate = {
+  role_ids?: number[] | null
   group_ids?: number[] | null
   username: string
   password?: string | null
@@ -44,13 +47,19 @@ export type UserCreate = {
   is_active?: boolean
 }
 
-export type UserUpdate = Partial<Omit<UserCreate, "group_ids">> & {
+export type UserUpdate = Partial<Omit<UserCreate, "group_ids" | "role_ids">> & {
+  role_ids?: number[]
   group_ids?: number[]
 }
 
 export type UserSortField = Exclude<
   keyof User,
-  "deleted_by" | "photo_updated_at" | "permissions" | "is_admin" | "groups"
+  | "roles"
+  | "deleted_by"
+  | "photo_updated_at"
+  | "permissions"
+  | "is_admin"
+  | "groups"
 >
 
 export type ListUsersArgs = Partial<ListSort<UserSortField>> & {

@@ -9,7 +9,6 @@ import { AvatarCropDialog } from "./AvatarCropDialog"
 type UserPhotoFieldProps = {
   authMethod: string
   displayName: string
-  username: string
   photo?: Blob
   savedPhotoUrl?: string
   canEdit: boolean
@@ -20,7 +19,6 @@ type UserPhotoFieldProps = {
 export const UserPhotoField = ({
   authMethod,
   displayName,
-  username,
   photo,
   savedPhotoUrl,
   canEdit,
@@ -54,6 +52,14 @@ export const UserPhotoField = ({
       spacing={1.5}
       sx={{ alignItems: "center", textAlign: "center", minWidth: 0 }}
     >
+      <Chip
+        sx={{ alignSelf: "flex-start" }}
+        size="small"
+        variant="outlined"
+        color="primary"
+        label={authMethod}
+        aria-label={`${t("userForm.authMethod")}: ${authMethod}`}
+      />
       <Avatar
         src={(canEdit ? previewUrl : undefined) ?? savedPhotoUrl}
         alt={t("userPhoto.title")}
@@ -68,31 +74,6 @@ export const UserPhotoField = ({
       >
         {initials || <PersonOutlineOutlinedIcon fontSize="large" />}
       </Avatar>
-      <Chip
-        size="small"
-        variant="outlined"
-        color="primary"
-        label={authMethod}
-        aria-label={`${t("userForm.authMethod")}: ${authMethod}`}
-      />
-      <Stack spacing={0.25} sx={{ minWidth: 0, maxWidth: "100%" }}>
-        <Typography
-          component="h2"
-          variant="subtitle1"
-          sx={{ fontWeight: 600, overflowWrap: "anywhere", lineHeight: 1.4 }}
-        >
-          {displayName || t("userForm.newUser")}
-        </Typography>
-        {username && (
-          <Typography
-            variant="body2"
-            color="text.secondary"
-            sx={{ overflowWrap: "anywhere" }}
-          >
-            @{username}
-          </Typography>
-        )}
-      </Stack>
       {canEdit && (
         <>
           <Button

@@ -106,9 +106,9 @@ export default {
     personalTitle: "Personal details & contacts",
     workTitle: "Work",
     accountTitle: "Account",
-    accessTitle: "Groups & access",
+    accessTitle: "Groups",
     groupsHint:
-      "The user receives permissions through the roles of the selected groups.",
+      "Groups represent teams and departments. Permissions are assigned through roles.",
     selectedGroups: "Selected: {{count}}",
     signInAllowed: "Sign-in is allowed",
     signInBlocked: "Sign-in is blocked",
@@ -155,8 +155,7 @@ export default {
     description: "Description",
     builtin: "Built-in",
     builtinHint:
-      "Built-in groups cannot be deleted or renamed. You can change their description, roles and members.",
-    roles: "Group roles",
+      "Built-in groups cannot be deleted or renamed. You can change their description and members.",
     members: "Group members",
     noOptions: "No entries available",
     optionsLoadError: "Failed to load the list",

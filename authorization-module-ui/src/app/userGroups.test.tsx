@@ -91,6 +91,7 @@ it("loads membership with the user and saves profile and groups in one PATCH", a
     `GET ${catalogPath}`,
     `GET ${catalogPath}`,
     `PATCH ${userPath}`,
+    `GET ${userPath}`,
   ])
   expect(form.bodies).toEqual([{ full_name: "New name", group_ids: [2, 104] }])
 })
@@ -134,4 +135,53 @@ it("preserves edited details and groups across tabs and saves from Details", asy
   form.save()
   await screen.findByText("Saved")
   expect(form.bodies).toEqual([{ full_name: "New name", group_ids: [2, 104] }])
+})
+
+it.each(["typed", "generated"])(
+  "sends a %s password when editing a user",
+  async mode => {
+    const form = await openForm()
+    fireEvent.click(screen.getByRole("tab", { name: "Details" }))
+    if (mode === "generated") {
+      fireEvent.click(screen.getByRole("button", { name: "Generate password" }))
+    } else {
+      fireEvent.change(screen.getByLabelText("Password"), {
+        target: { value: "NewPass23" },
+      })
+    }
+    const password = screen.getByLabelText<HTMLInputElement>("Password").value
+    form.save()
+    await screen.findByText("Saved")
+    expect(form.bodies).toEqual([{ password }])
+  },
+)
+
+it("does not send an emptied password while saving other changes", async () => {
+  const form = await openForm()
+  form.rename()
+  fireEvent.click(screen.getByRole("tab", { name: "Details" }))
+  fireEvent.change(screen.getByLabelText("Password"), {
+    target: { value: "Temporary23" },
+  })
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "" } })
+  form.save()
+  await screen.findByText("Saved")
+  expect(form.bodies).toEqual([{ full_name: "New name" }])
+})
+
+it("keeps the changed password in a retry from the Groups tab", async () => {
+  const form = await openForm(true)
+  fireEvent.click(screen.getByRole("tab", { name: "Details" }))
+  fireEvent.change(screen.getByLabelText("Password"), {
+    target: { value: "RetryPass23" },
+  })
+  fireEvent.click(screen.getByRole("tab", { name: "Groups" }))
+  form.save()
+  await screen.findByText("Failed to save")
+  form.save()
+  await screen.findByText("Saved")
+  expect(form.bodies).toEqual([
+    { password: "RetryPass23" },
+    { password: "RetryPass23" },
+  ])
 })

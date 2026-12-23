@@ -1,3 +1,4 @@
+import type { UserProfile } from "../../user/model/types"
 import { baseApi } from "../../../shared/api/baseApi"
 import type { Page } from "../../../shared/api/types"
 import type {
@@ -11,6 +12,24 @@ const rolesListTag = { type: "Roles", id: "LIST" } as const
 
 export const roleApi = baseApi.injectEndpoints({
   endpoints: build => ({
+    getRoleUsers: build.query<{ users: UserProfile[] }, number>({
+      query: id => `/auth/admin/rest/roles/${String(id)}/users`,
+      keepUnusedDataFor: 0,
+      providesTags: ["Users", "Roles"],
+    }),
+    setRoleUsers: build.mutation<
+      { users: UserProfile[] },
+      { id: number; user_ids: number[] }
+    >({
+      query: ({ id, user_ids }) => ({
+        url: `/auth/admin/rest/roles/${String(id)}/users`,
+        method: "PUT",
+        body: { user_ids },
+      }),
+      invalidatesTags: (_result, error) =>
+        error ? [] : ["Users", "Roles", "Profile"],
+    }),
+
     listRoles: build.query<Page<Role>, ListRolesArgs>({
       query: ({ page = 1, limit = 20, sort_by, sort_order }) => ({
         url: "/auth/admin/rest/roles",
@@ -38,7 +57,7 @@ export const roleApi = baseApi.injectEndpoints({
         body: data,
       }),
       invalidatesTags: (_result, error) =>
-        error ? [] : [rolesListTag, "Profile"],
+        error ? [] : ["Roles", "Users", "Profile"],
     }),
     deleteRole: build.mutation<undefined, number>({
       query: id => ({
@@ -52,6 +71,8 @@ export const roleApi = baseApi.injectEndpoints({
 })
 
 export const {
+  useGetRoleUsersQuery,
+  useSetRoleUsersMutation,
   useListRolesQuery,
   useGetRoleQuery,
   useCreateRoleMutation,
