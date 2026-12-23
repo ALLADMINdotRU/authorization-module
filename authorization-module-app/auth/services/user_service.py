@@ -21,6 +21,7 @@ from ..models import User, Group, Role
 from ..exceptions import (
     UserAlreadyExists,
     GroupNotFound,
+    RoleNotFound,
     CannotDeleteSelf,
     CannotDeleteBuiltinAdmin,
     CannotDeleteLastAdmin,
@@ -142,11 +143,43 @@ async def _get_groups_by_ids(db: AsyncSession, group_ids: list[int]) -> list[Gro
     return groups
 
 
+# ═══════════════════════════════════════════════════════════════
+# ЗАГРУЗКА РОЛЕЙ ПО СПИСКУ ID (с проверкой существования)
+# ═══════════════════════════════════════════════════════════════
+async def _get_roles_by_ids(db: AsyncSession, role_ids: list[int]) -> list[Role]:
+    """
+    Загрузить роли по списку id и проверить, что ВСЕ существуют.
+
+    Args:
+        db: сессия БД
+        role_ids: список id ролей
+
+    Raises:
+        RoleNotFound: если хотя бы один id не найден в БД
+
+    Returns:
+        список Role (пустой список, если role_ids пуст)
+    """
+    if not role_ids:
+        return []
+
+    result = await db.execute(select(Role).where(Role.id.in_(role_ids)))
+    roles = list(result.scalars().all())
+
+    found_ids = {r.id for r in roles}
+    missing = sorted(set(role_ids) - found_ids)
+    if missing:
+        raise RoleNotFound(missing[0])
+
+    return roles
+
+
 async def create_user(
     db: AsyncSession,
     username: str,
     password: str | None = None,
     group_ids: list[int] | None = None,
+    role_ids: list[int] | None = None,
     **kwargs,
 ) -> User:
     """
@@ -154,18 +187,20 @@ async def create_user(
 
     По умолчанию: пользователь ВСЕГДА попадает в группу "users" (оргструктура)
     и получает роль "user". Дополнительно можно назначить выбранные группы
-    (group_ids).
+    (group_ids) и роли (role_ids).
 
     Args:
         db: сессия БД
         username: логин (уникальный)
         password: пароль (для LDAP-пользователей не нужен)
         group_ids: список id дополнительных групп (None/[] = только "users")
+        role_ids: список id дополнительных ролей (None/[] = только "user")
         **kwargs: остальные поля пользователя (email, full_name, auth_method, ...)
 
     Raises:
         UserAlreadyExists: если пользователь с таким username/email уже существует
         GroupNotFound: если хотя бы один group_id не существует в БД
+        RoleNotFound: если хотя бы один role_id не существует в БД
 
     Returns:
         User — созданный пользователь с загруженными группами и ролями
@@ -185,6 +220,7 @@ async def create_user(
         await db.execute(select(Role).where(Role.name == DEFAULT_ROLE_NAME))
     ).scalar_one_or_none()
     selected_groups = await _get_groups_by_ids(db, group_ids or [])
+    selected_roles = await _get_roles_by_ids(db, role_ids or [])
 
     # Создаём объект (без пароля — передаётся отдельно)
     user = User(username=username, **kwargs)
@@ -201,8 +237,12 @@ async def create_user(
         groups.append(default_group)
     user.groups = groups
 
-    # Роль "user" по умолчанию (роли теперь на пользователе, не на группе)
-    roles = [default_role] if default_role else []
+    # Роль "user" по умолчанию + выбранные роли (без дублей по id).
+    # Роли теперь на пользователе, не на группе.
+    roles = list(selected_roles)
+    selected_role_ids = {r.id for r in roles}
+    if default_role and default_role.id not in selected_role_ids:
+        roles.append(default_role)
     user.roles = roles
 
     db.add(user)
@@ -400,4 +440,47 @@ async def set_user_groups(db: AsyncSession, user: User, group_ids: list[int]) ->
 
     # Перечитываем с группами — иначе после commit связь может быть не загружена
     logger.info("Группы пользователя '%s' (id=%s) обновлены: %s", user.username, user.id, group_ids)
+    return await get_user_by_id(db, user.id)
+
+
+# ═══════════════════════════════════════════════════════════════
+# НАЗНАЧЕНИЕ РОЛЕЙ ПОЛЬЗОВАТЕЛЮ
+# ═══════════════════════════════════════════════════════════════
+async def set_user_roles(db: AsyncSession, user: User, role_ids: list[int]) -> User:
+    """
+    Заменить роли пользователя списком role_ids (полностью).
+
+    Защита: нельзя снять роль администратора с последнего активного админа —
+    иначе система останется без администраторов.
+
+    Args:
+        db: асинхронная сессия БД
+        user: пользователь, чьи роли меняем (роли должны быть уже загружены)
+        role_ids: список id ролей, которые назначить (например [1, 3])
+
+    Raises:
+        RoleNotFound: если хотя бы один role_id не существует в БД
+        CannotRemoveLastAdmin: попытка снять роль admin с последнего активного админа
+
+    Returns:
+        User — пользователь с уже обновлённым списком ролей (перечитан из БД)
+    """
+    # Загружаем роли и проверяем, что ВСЕ запрошенные id существуют
+    roles = await _get_roles_by_ids(db, role_ids)
+
+    # ── Защита: последний активный админ не должен лишиться роли admin ──
+    keeps_admin_role = any(r.name == ADMIN_ROLE_NAME for r in roles)
+    if user.is_admin() and not keeps_admin_role:
+        if await _count_other_active_admins(db, user.id) == 0:
+            logger.warning(
+                "Попытка снять роль администратора с последнего активного админа '%s'",
+                user.username,
+            )
+            raise CannotRemoveLastAdmin()
+
+    # Привязываем эти роли к пользователю (заменяем связь целиком)
+    user.roles = roles
+    await db.commit()
+
+    logger.info("Роли пользователя '%s' (id=%s) обновлены: %s", user.username, user.id, role_ids)
     return await get_user_by_id(db, user.id)

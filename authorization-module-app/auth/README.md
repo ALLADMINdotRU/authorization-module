@@ -1,6 +1,6 @@
 # Модуль авторизации `auth` (FastAPI, async)
 
-Переносимый модуль для аутентификации пользователей (локальная и LDAP), управления пользователями, ролями и LDAP-серверами.
+Переносимый модуль для аутентификации пользователей (локальная и LDAP), управления пользователями, ролями, группами, правами (RBAC) и LDAP-серверами.
 
 Особенности:
 - Полностью асинхронный (async SQLAlchemy + asyncpg)
@@ -118,7 +118,7 @@ app = FastAPI(title="My App")
 @app.on_event("startup")
 async def on_startup():
     # Таблицы создаёт Alembic: alembic upgrade head (при деплое/перед запуском).
-    # Здесь — seed (роли, группы, админ) и актуализация каталога прав.
+    # Здесь — seed (роли, группа users, админ) и актуализация каталога прав.
     async with AsyncSessionLocal() as db:
         await seed_defaults(db)
         await sync_permissions(db, app)
@@ -168,12 +168,13 @@ Swagger: `http://localhost:8000/docs`
 
 | URL | Права | Описание |
 |-----|-------|----------|
-| `/auth/admin/rest/users`, `/users/{id}` | `auth.users.*` | Пользователи (CRUD, restore, photo) |
-| `/auth/admin/rest/users/{id}/groups` | `auth.users.groups` | Группы пользователя |
+| `/auth/admin/rest/users`, `/users/{id}` | `auth.users.*` | Пользователи (CRUD, restore, photo; default: группа `users` + роль `user`) |
+| `/auth/admin/rest/users/{id}/roles` | `auth.users.roles` | Роли пользователя (источник прав) |
+| `/auth/admin/rest/users/{id}/groups` | `auth.users.groups` | Группы пользователя (оргструктура) |
 | `/auth/admin/rest/roles`, `/roles/{id}` | `auth.roles.*` | Роли (CRUD) |
 | `/auth/admin/rest/roles/{id}/permissions` | `auth.roles.permissions` | Права роли |
-| `/auth/admin/rest/groups`, `/groups/{id}` | `auth.groups.*` | Группы (CRUD) |
-| `/auth/admin/rest/groups/{id}/roles` | `auth.groups.roles` | Роли группы |
+| `/auth/admin/rest/roles/{id}/users` | `auth.roles.users` | Пользователи роли |
+| `/auth/admin/rest/groups`, `/groups/{id}` | `auth.groups.*` | Группы (CRUD; прав не дают) |
 | `/auth/admin/rest/groups/{id}/users` | `auth.groups.users` | Участники группы |
 | `/auth/admin/rest/ldap-servers`, `.../{id}` | `auth.ldap-servers.*` | LDAP-серверы (CRUD, test, users, import) |
 | `/auth/admin/rest/permissions` | `auth.permissions.view` | Каталог эндпоинтов |
@@ -202,7 +203,7 @@ auth/
 ├── rbac.py           # проверка прав по маршруту (protected_router, require_route_permission)
 ├── permissions.py    # автопоиск эндпоинтов, каталог permissions, public_endpoint
 ├── deps.py           # "мост" для get_db
-├── seed.py           # роли, группы и админ при старте
+├── seed.py           # роли, группа users и админ при старте
 ├── ldap/             # LDAP-библиотека (синхронная, без Flask)
 ├── services/         # async бизнес-логика
 ├── routers/          # APIRouter'ы
@@ -239,7 +240,7 @@ async def my_route(
 ### 3. async SQLAlchemy
 
 - Все запросы: `await db.execute(select(...))`
-- Связи грузить явно: `.options(selectinload(User.groups).selectinload(Group.roles))`
+- Связи грузить явно: `.options(selectinload(User.roles), selectinload(User.groups))` (роли — права, группы — оргструктура)
 - Коммит асинхронный: `await db.commit()`
 
 ### 4. LDAP обёрнут в run_in_executor

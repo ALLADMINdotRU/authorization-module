@@ -4,12 +4,14 @@
 """
 Роуты управления ролями (доступ по правам auth.roles.*).
 
-Полный CRUD:
-- GET    /auth/admin/roles        — список ролей
-- POST   /auth/admin/roles        — создать роль
-- GET    /auth/admin/roles/{id}   — получить роль
-- PATCH  /auth/admin/roles/{id}   — обновить роль (частично)
-- DELETE /auth/admin/roles/{id}   — удалить роль
+Полный CRUD + права роли + пользователи роли:
+- GET    /auth/admin/rest/roles              — список ролей
+- POST   /auth/admin/rest/roles              — создать роль
+- GET    /auth/admin/rest/roles/{id}         — получить роль
+- PATCH  /auth/admin/rest/roles/{id}         — обновить роль (частично)
+- DELETE /auth/admin/rest/roles/{id}         — удалить роль
+- GET/PUT /auth/admin/rest/roles/{id}/permissions — права роли
+- GET/PUT /auth/admin/rest/roles/{id}/users  — пользователи роли
 """
 
 from fastapi import APIRouter, Depends, status, Query
@@ -17,7 +19,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..deps import get_db
 from ..models import Role
-from ..schemas import RoleCreate, RoleRead, RoleUpdate, Page, RolePermissions
+from ..schemas import (
+    RoleCreate, RoleRead, RoleUpdate, Page, RolePermissions,
+    RoleUsersUpdate, RoleUsersRead,
+)
 from ..services import role_service
 from ..exceptions import RoleNotFound
 
@@ -185,3 +190,43 @@ async def update_role_permissions(role_id: int, data: RolePermissions, db: Async
     await role_service.set_permissions(db, role, data.permissions)
 
     return RolePermissions(permissions=role.permissions)
+
+
+# ═══════════════════════════════════════════════════════════════
+# ПОЛЬЗОВАТЕЛИ РОЛИ (обратная сторона user_roles)
+# ═══════════════════════════════════════════════════════════════
+@router.get("/{role_id}/users", response_model=RoleUsersRead)
+async def get_role_users(role_id: int, db: AsyncSession = Depends(get_db)):
+    """
+    Получить список пользователей роли.
+
+    Args:
+        role_id: id роли
+        db: асинхронная сессия БД
+
+    Raises:
+        RoleNotFound: если роль не найдена
+    """
+    role = await role_service.get_role_by_id(db, role_id)
+    if not role:
+        raise RoleNotFound(role_id)
+    return RoleUsersRead(users=role.users)
+
+
+@router.put("/{role_id}/users", response_model=RoleUsersRead)
+async def assign_role_users(role_id: int, data: RoleUsersUpdate, db: AsyncSession = Depends(get_db)):
+    """
+    Назначить пользователей роли (полная замена состава этой роли).
+
+    Меняется только членство в этой роли; другие роли пользователей не
+    затрагиваются. Для роли admin должен остаться хотя бы один активный
+    администратор (400 cannot_remove_last_admin).
+
+    Тело: {"user_ids": [1, 3]}
+    """
+    role = await role_service.get_role_by_id(db, role_id)
+    if not role:
+        raise RoleNotFound(role_id)
+
+    role = await role_service.set_role_users(db, role, data.user_ids)
+    return RoleUsersRead(users=role.users)

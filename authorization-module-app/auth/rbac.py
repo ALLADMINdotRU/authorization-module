@@ -15,7 +15,7 @@
 Использование (роутер модуля создаётся через protected_router — защита
 встроена, забыть её невозможно):
 
-    router = protected_router(prefix="/tickets")
+    router = protected_router(prefix="/orders")
 
     @router.post("/...")
     @public_endpoint        # если эндпоинт должен быть публичным
@@ -55,7 +55,7 @@ def protected_router(
     проверкой (и не попадают в каталог permissions).
 
     Args:
-        prefix: префикс путей модуля (например "/tickets")
+        prefix: префикс путей модуля (например "/orders")
         tags: теги OpenAPI
         **kwargs: прочие аргументы APIRouter (например dependencies=[...] —
             добавятся к встроенной проверке)
