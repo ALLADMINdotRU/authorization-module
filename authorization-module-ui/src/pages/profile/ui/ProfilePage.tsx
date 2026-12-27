@@ -7,16 +7,19 @@ import {
   Card,
   CardContent,
   CardHeader,
-  Chip,
   CircularProgress,
   Divider,
   Stack,
   Typography,
 } from "@mui/material"
-import { alpha } from "@mui/material/styles"
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import { getUserPhotoUrl, type UserProfile } from "../../../entities/user"
+import { StatusChip } from "../../../shared/ui/admin-list"
+import {
+  getUserIdentity,
+  getUserPhotoUrl,
+  type UserProfile,
+} from "../../../entities/user"
 import { useMeQuery } from "../../../features/auth"
 
 type ProfileField = readonly [label: string, value: string | number | null]
@@ -28,12 +31,12 @@ const ProfileFields = ({ fields }: { fields: readonly ProfileField[] }) => (
 
       return (
         <Box key={label} sx={{ minWidth: 0 }}>
-          <Typography component="dt" variant="body2" color="text.secondary">
+          <Typography component="dt" variant="body2" color="textSecondary">
             {label}
           </Typography>
           <Typography
             component="dd"
-            color={text ? "text.primary" : "text.secondary"}
+            color={text ? "textPrimary" : "textSecondary"}
             sx={{ m: 0, overflowWrap: "anywhere" }}
           >
             {text || "—"}
@@ -57,10 +60,10 @@ const ProfileSection = ({ title, icon, fields }: ProfileSectionProps) => (
         <Avatar
           aria-hidden="true"
           variant="rounded"
-          sx={theme => ({
-            bgcolor: alpha(theme.palette.primary.main, 0.08),
-            color: "primary.dark",
-          })}
+          sx={{
+            bgcolor: "action.selected",
+            color: "primary.main",
+          }}
         >
           {icon}
         </Avatar>
@@ -100,15 +103,7 @@ const ProfileSection = ({ title, icon, fields }: ProfileSectionProps) => (
 
 const ProfileDetails = ({ user }: { user: UserProfile }) => {
   const { t, i18n } = useTranslation()
-  const fullName = user.full_name?.trim() ?? ""
-  const displayName = fullName || user.username
-  const initials = displayName
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map(word => Array.from(word)[0])
-    .join("")
-    .toLocaleUpperCase(i18n.language)
+  const { displayName, initials } = getUserIdentity(user)
   const status = t(user.is_active ? "common.active" : "common.inactive")
   const createdAt = new Date(user.created_at)
   const authMethod =
@@ -159,31 +154,28 @@ const ProfileDetails = ({ user }: { user: UserProfile }) => {
                 minWidth: 0,
               }}
             >
-              {fullName && (
+              {displayName !== user.username && (
                 <Typography
                   variant="body2"
-                  color="text.secondary"
+                  color="textSecondary"
                   sx={{ overflowWrap: "anywhere", minWidth: 0 }}
                 >
                   {user.username}
                 </Typography>
               )}
-              <Chip
-                aria-label={`${t("profile.status")} - ${status}`}
+              <StatusChip
                 label={status}
-                size="small"
-                variant="outlined"
                 color={user.is_active ? "success" : "default"}
               />
             </Stack>
           }
           disableTypography
           slotProps={{ content: { sx: { minWidth: 0 } } }}
-          sx={theme => ({
+          sx={{
             px: { xs: 2, sm: 3 },
             py: { xs: 2, sm: 3 },
-            bgcolor: alpha(theme.palette.primary.main, 0.05),
-          })}
+            bgcolor: "background.paper",
+          }}
         />
         <Divider />
         <CardContent
@@ -256,8 +248,12 @@ export const ProfilePage = () => {
 
   return (
     <Box
-      component="main"
-      sx={{ mx: "auto", maxWidth: 960, p: { xs: 2, sm: 3 } }}
+      sx={{
+        width: "100%",
+        mx: "auto",
+        maxWidth: 1100,
+        p: { xs: 1.5, sm: 3, lg: 3.5 },
+      }}
     >
       {isFetching && (
         <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>

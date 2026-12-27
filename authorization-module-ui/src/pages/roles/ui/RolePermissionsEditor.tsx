@@ -4,6 +4,7 @@ import KeyboardArrowUp from "@mui/icons-material/KeyboardArrowUp"
 import {
   Alert,
   Checkbox,
+  Chip,
   Collapse,
   IconButton,
   Paper,
@@ -21,7 +22,8 @@ import { useTranslation } from "react-i18next"
 const groupPermissions = (names: string[]) => {
   const groups = new Map<string, string[]>()
   for (const name of [...new Set(names)].sort()) {
-    const group = name.slice(0, name.lastIndexOf(".")) || name
+    const separator = name.lastIndexOf(".")
+    const group = separator > 0 ? name.slice(0, separator) : name
     const permissions = groups.get(group) ?? []
     permissions.push(name)
     groups.set(group, permissions)
@@ -29,7 +31,7 @@ const groupPermissions = (names: string[]) => {
   return [...groups]
 }
 
-const checkboxColumnWidth = 96
+const checkboxColumnWidth = { xs: 68, sm: 84 }
 
 const PermissionGroupRow = ({
   group,
@@ -47,14 +49,22 @@ const PermissionGroupRow = ({
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
   const detailsId = useId()
-  const allSelected = permissions.every(name => selected.has(name))
-  const someSelected = permissions.some(name => selected.has(name))
+  const count = permissions.filter(name => selected.has(name)).length
+  const allSelected = count === permissions.length
 
   return (
     <>
       <TableRow hover>
-        <TableCell component="th" scope="row" sx={{ fontWeight: 600 }}>
-          <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+        <TableCell
+          component="th"
+          scope="row"
+          sx={{ fontWeight: 600, px: { xs: 0.5, sm: 2 } }}
+        >
+          <Stack
+            direction="row"
+            spacing={{ xs: 0.5, sm: 1 }}
+            sx={{ alignItems: "center" }}
+          >
             <IconButton
               type="button"
               size="small"
@@ -72,20 +82,42 @@ const PermissionGroupRow = ({
             >
               {expanded ? <KeyboardArrowUp /> : <KeyboardArrowDown />}
             </IconButton>
-            <Typography
-              component="span"
-              variant="inherit"
-              sx={{ minWidth: 0, overflowWrap: "anywhere" }}
+            <Stack
+              direction="row"
+              sx={{
+                alignItems: "center",
+                flexWrap: "wrap",
+                columnGap: 1,
+                rowGap: 0.5,
+                minWidth: 0,
+              }}
             >
-              {group}
-            </Typography>
+              <Typography
+                component="span"
+                variant="inherit"
+                sx={{ minWidth: 0, overflowWrap: "anywhere" }}
+              >
+                {group}
+              </Typography>
+              <Chip
+                size="small"
+                label={`${String(count)} / ${String(permissions.length)}`}
+                sx={{
+                  height: 22,
+                  fontSize: "0.75rem",
+                  fontWeight: 600,
+                  bgcolor: count ? "action.selected" : "action.hover",
+                  color: count ? "primary.main" : "text.secondary",
+                }}
+              />
+            </Stack>
           </Stack>
         </TableCell>
         <TableCell align="center" padding="none">
           <Checkbox
             size="small"
             checked={allSelected}
-            indeterminate={!allSelected && someSelected}
+            indeterminate={!allSelected && count > 0}
             disabled={disabled}
             slotProps={{
               input: {
@@ -112,7 +144,7 @@ const PermissionGroupRow = ({
                     <TableCell
                       component="th"
                       scope="row"
-                      sx={{ pl: 7, overflowWrap: "anywhere" }}
+                      sx={{ pl: { xs: 2, sm: 7 }, overflowWrap: "anywhere" }}
                     >
                       {name}
                     </TableCell>
@@ -174,7 +206,7 @@ export const RolePermissionsEditor = ({
     <TableContainer
       component={Paper}
       variant="outlined"
-      sx={{ maxHeight: 520, borderRadius: 2 }}
+      sx={{ maxHeight: "clamp(265px, 100dvh - 365px, 520px)", borderRadius: 2 }}
     >
       <Table
         stickyHeader

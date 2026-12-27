@@ -1,7 +1,6 @@
 import type { ReactNode } from "react"
 import { useId } from "react"
 import { Avatar, Card, CardContent, CardHeader } from "@mui/material"
-import { alpha } from "@mui/material/styles"
 
 export const FormSection = ({
   title,
@@ -28,13 +27,13 @@ export const FormSection = ({
           <Avatar
             aria-hidden
             variant="rounded"
-            sx={theme => ({
+            sx={{
               width: 32,
               height: 32,
-              bgcolor: alpha(theme.palette.primary.main, 0.08),
+              bgcolor: "action.selected",
               color: "primary.main",
               "& .MuiSvgIcon-root": { fontSize: 20 },
-            })}
+            }}
           >
             {icon}
           </Avatar>
@@ -51,13 +50,13 @@ export const FormSection = ({
         }}
         sx={{
           px: { xs: 2, sm: 2.5 },
-          py: 2,
+          py: 1.75,
           "& .MuiCardHeader-avatar": { mr: 1.5 },
           "& .MuiCardHeader-action": { alignSelf: "center", m: 0, ml: 1 },
         }}
       />
       <CardContent
-        sx={{ px: { xs: 2, sm: 2.5 }, pt: 0, "&:last-child": { pb: 2.5 } }}
+        sx={{ px: { xs: 2, sm: 2.5 }, pt: 0, "&:last-child": { pb: 2.25 } }}
       >
         {children}
       </CardContent>

@@ -59,6 +59,97 @@ const renderList = (
   return fetchMock
 }
 
+it("requests just the selected users page and resets it when showing deleted users", async () => {
+  const firstPage = {
+    items: [{ id: 1, username: "first", is_active: true }],
+    total: 101,
+    page: 1,
+    pages: 6,
+    limit: 20,
+  }
+  const fetchMock = renderList(<UsersPage />, Response.json(firstPage), false)
+  fetchMock
+    .mockResolvedValueOnce(
+      Response.json({
+        ...firstPage,
+        page: 2,
+        items: [{ id: 21, username: "next" }],
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        ...firstPage,
+        items: [{ id: 2, username: "removed", is_deleted: true }],
+      }),
+    )
+
+  fireEvent.click(await screen.findByRole("button", { name: "Next page" }))
+  expect(await screen.findByText("next")).toBeInTheDocument()
+  fireEvent.click(screen.getByRole("checkbox", { name: "Show deleted users" }))
+  expect(await screen.findByText("removed")).toBeInTheDocument()
+  const requests = fetchMock.mock.calls.map(([request]) => {
+    const params = new URL((request as Request).url).searchParams
+    return [
+      params.get("page"),
+      params.get("limit"),
+      params.get("include_deleted"),
+    ]
+  })
+  expect(requests).toEqual([
+    ["1", "20", "false"],
+    ["2", "20", "false"],
+    ["1", "20", "true"],
+  ])
+})
+
+it.each([false, true])(
+  "keeps the LDAP menu actions tied to the selected server (mobile: %s)",
+  async mobile => {
+    const items = [1, 2].map(id => ({
+      id,
+      name: "Server " + String(id),
+      host: "dc.test",
+      port: 636,
+      priority: id,
+      is_active: true,
+      use_ssl: true,
+    }))
+    const fetchMock = renderList(
+      <LdapServersPage />,
+      Response.json({ items, total: 2, page: 1, limit: 20, pages: 1 }),
+      mobile,
+    )
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ success: true, message: "Connected" }),
+    )
+    const menu = await screen.findByRole("button", {
+      name: "Actions for Server 2",
+    })
+    expect(screen.getAllByRole("link", { name: "Users" })[1]).toHaveAttribute(
+      "href",
+      "/ldap-servers/2/users",
+    )
+    fireEvent.click(menu)
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Test connection" }),
+    )
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Server 2 · Connected",
+    )
+    const request = fetchMock.mock.calls[1][0] as Request
+    expect(request.method).toBe("POST")
+    expect(new URL(request.url).pathname).toBe(
+      "/auth/admin/rest/ldap-servers/2/test",
+    )
+    fireEvent.click(menu)
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }))
+    const dialog = await screen.findByRole("dialog")
+    expect(dialog).toHaveTextContent("Server 2")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }))
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  },
+)
+
 describe.each([false, true])("user deletion (mobile: %s)", isMobile => {
   it.each([
     {

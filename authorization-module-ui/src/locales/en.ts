@@ -36,8 +36,20 @@ export default {
     displayedRows: "{{from}}–{{to}} of {{count}}",
   },
   navigation: {
+    brand: "Authorization",
+    management: "Management",
+    integrations: "Integrations",
+    collapse: "Collapse menu",
+    pin: "Pin menu",
     home: "Home",
-    homeMessage: "You are on the home page",
+    language: "Language",
+    quickAccess: "Quick access",
+    overview: {
+      users: "Accounts, contact details and access",
+      groups: "Teams, departments and members",
+      roles: "Permissions and role assignments",
+      ldapServers: "Connections and domain users",
+    },
     sections: "Sections",
     openMenu: "Open menu",
     closeMenu: "Close menu",
@@ -48,6 +60,8 @@ export default {
     ldapServers: "LDAP servers",
   },
   userMenu: {
+    useLight: "Use light theme",
+    useDark: "Use dark theme",
     label: "User menu",
     russian: "Russian",
     english: "English",
@@ -70,16 +84,20 @@ export default {
   },
   users: {
     title: "Users",
-    avatar: "Avatar",
+    person: "User",
+    status: "Status",
     showDeleted: "Show deleted users",
+    previous: "Previous page",
+    next: "Next page",
+    avatar: "Avatar",
     loadError: "Failed to load users",
     empty: "No users",
     deleteDialogTitle: "Delete user?",
-    deleteDialogBody: 'User "{{username}}" will be permanently deleted.',
+    deleteDialogBody:
+      "User “{{username}}” will lose access. You can restore the account later.",
     deleteError: "Failed to delete user",
     restoreError: "Failed to restore user",
     deletedAt: "Deleted at",
-    deletedLabel: "Deleted:",
   },
   userPhoto: {
     title: "Photo",
@@ -95,6 +113,13 @@ export default {
     applyCrop: "Apply",
     uploadError:
       "The user was saved, but the photo could not be uploaded. Select Save to retry.",
+  },
+  assignments: {
+    selected: "Selected",
+    remove: "Remove {{name}} from selection",
+    locked: "Assigned automatically",
+    empty: "Nothing selected yet",
+    hint: "Select entries in the list",
   },
   userForm: {
     sections: "User form sections",
@@ -148,6 +173,8 @@ export default {
     deleteError: "Failed to delete role",
   },
   groups: {
+    type: "Type",
+    custom: "Custom",
     title: "Groups",
     createTitle: "Create group",
     editTitle: "Edit group",
@@ -163,15 +190,18 @@ export default {
     loadError: "Failed to load groups",
     deleteDialogTitle: "Delete group?",
     deleteDialogBody:
-      'Group "{{name}}" will be deleted. Users will remain, but will lose permissions granted only through this group.',
+      'Group "{{name}}" will be deleted. Users will remain and keep their roles.',
     deleteError: "Failed to delete group",
     partialSave:
       "Some changes have been saved. Select Save to retry the remaining changes.",
   },
   roleForm: {
+    sections: "Role sections",
     nameRequired: "Enter name",
   },
   permissions: {
+    all: "All",
+    count: "Permissions",
     empty: "No permissions found.",
     loadError: "Could not load permissions.",
     roleTitle: "Role permissions",
@@ -183,6 +213,10 @@ export default {
     adminHasAll: "The administrator role has all permissions.",
   },
   ldapServers: {
+    server: "Server",
+    address: "Address",
+    protocol: "Protocol",
+    more: "Actions for {{name}}",
     title: "LDAP servers",
     createTitle: "Create LDAP server",
     editTitle: "Edit LDAP server",

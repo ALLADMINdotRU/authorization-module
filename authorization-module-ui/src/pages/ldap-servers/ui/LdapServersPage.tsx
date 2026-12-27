@@ -1,152 +1,144 @@
-import { useEffect, useState } from "react"
+import { useId, useState } from "react"
 import {
   Box,
-  Button,
-  Card,
-  CardActions,
-  CardContent,
-  Chip,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle,
-  Divider,
-  Pagination,
-  Paper,
+  CircularProgress,
+  IconButton,
+  ListItemIcon,
+  Menu,
+  MenuItem,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TablePagination,
-  TableRow,
+  Tooltip,
   Typography,
   useMediaQuery,
 } from "@mui/material"
-import { useTranslation } from "react-i18next"
+import MoreVertRounded from "@mui/icons-material/MoreVertRounded"
+import PeopleOutlineRounded from "@mui/icons-material/PeopleOutlineRounded"
+import DnsOutlined from "@mui/icons-material/DnsOutlined"
+import LockOutlined from "@mui/icons-material/LockOutlined"
+import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
+import NetworkCheckRounded from "@mui/icons-material/NetworkCheckRounded"
 import { Link } from "react-router-dom"
+import { useTranslation } from "react-i18next"
 import { useAppDispatch } from "../../../app/hooks"
 import {
   useDeleteLdapServerMutation,
   useListLdapServersQuery,
   useTestLdapServerMutation,
-} from "../../../entities/ldap-server"
-import type {
-  LdapServer,
-  LdapServerSortField,
+  type LdapServer,
+  type LdapServerSortField,
 } from "../../../entities/ldap-server"
 import {
   getApiErrorDetail,
   isForbiddenError,
 } from "../../../shared/api/baseApi"
-import { AccessDenied } from "../../../shared/ui/access-denied"
 import { showNotification } from "../../../shared/notifications"
 import {
-  ListProgress,
-  ListSortControls,
-  SortableTableCell,
-  useListSort,
-} from "../../../shared/ui/list-sort"
+  AdminList,
+  CardFooter,
+  DeleteDialog,
+  RowActions,
+  RowName,
+  StatusChip,
+  useListPage,
+} from "../../../shared/ui/admin-list"
 
-const tableFields = [
-  "id",
-  "name",
-  "host",
-  "port",
-  "use_ssl",
-  "priority",
-  "is_active",
-] as const satisfies readonly LdapServerSortField[]
+const serverPath = (server: LdapServer) => `/ldap-servers/${String(server.id)}`
 
-type LdapServerActionsProps = {
-  server: LdapServer
-  onDelete: (server: LdapServer) => void
-  onTest: (server: LdapServer) => void
-  isTesting: boolean
-}
-
-const LdapServerActions = ({
+function ServerActions({
   server,
-  onDelete,
+  testing,
   onTest,
-  isTesting,
-}: LdapServerActionsProps) => {
+  onDelete,
+}: {
+  server: LdapServer
+  testing?: number
+  onTest: () => void
+  onDelete: () => void
+}) {
   const { t } = useTranslation()
-
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
+  const id = useId()
+  const close = () => {
+    setAnchor(null)
+  }
+  const more = t("ldapServers.more", { name: server.name })
   return (
-    <Box sx={{ display: "flex", gap: 1, width: "100%", flexWrap: "wrap" }}>
-      <Button
-        component={Link}
-        to={`/ldap-servers/${String(server.id)}/edit`}
-        size="small"
-        variant="outlined"
+    <RowActions to={serverPath(server) + "/edit"}>
+      <Tooltip title={t("navigation.users")}>
+        <IconButton
+          component={Link}
+          to={serverPath(server) + "/users"}
+          aria-label={t("navigation.users")}
+          sx={{ color: "text.secondary" }}
+        >
+          <PeopleOutlineRounded fontSize="small" />
+        </IconButton>
+      </Tooltip>
+      <Tooltip title={more}>
+        <IconButton
+          aria-label={more}
+          aria-haspopup="menu"
+          aria-controls={anchor ? id : undefined}
+          aria-expanded={Boolean(anchor)}
+          onClick={event => {
+            setAnchor(event.currentTarget)
+          }}
+          sx={{ color: "text.secondary" }}
+        >
+          {testing === server.id ? (
+            <CircularProgress size={18} />
+          ) : (
+            <MoreVertRounded fontSize="small" />
+          )}
+        </IconButton>
+      </Tooltip>
+      <Menu
+        open={Boolean(anchor)}
+        anchorEl={anchor}
+        onClose={close}
+        slotProps={{ list: { id, "aria-label": more } }}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
       >
-        {t("common.edit")}
-      </Button>
-      <Button
-        size="small"
-        variant="outlined"
-        disabled={isTesting}
-        onClick={() => {
-          onTest(server)
-        }}
-      >
-        {t("ldapServers.testConnection")}
-      </Button>
-      <Button
-        component={Link}
-        to={`/ldap-servers/${String(server.id)}/users`}
-        size="small"
-        variant="outlined"
-      >
-        {t("navigation.users")}
-      </Button>
-      <Button
-        size="small"
-        variant="outlined"
-        color="error"
-        onClick={() => {
-          onDelete(server)
-        }}
-      >
-        {t("common.delete")}
-      </Button>
-    </Box>
+        <MenuItem
+          disabled={testing !== undefined}
+          onClick={() => {
+            close()
+            onTest()
+          }}
+        >
+          <ListItemIcon>
+            <NetworkCheckRounded fontSize="small" />
+          </ListItemIcon>
+          {t("ldapServers.testConnection")}
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            close()
+            onDelete()
+          }}
+          sx={{ color: "error.main" }}
+        >
+          <ListItemIcon sx={{ color: "inherit" }}>
+            <DeleteOutlineRounded fontSize="small" />
+          </ListItemIcon>
+          {t("common.delete")}
+        </MenuItem>
+      </Menu>
+    </RowActions>
   )
 }
 
 export const LdapServersPage = () => {
   const { t } = useTranslation()
   const dispatch = useAppDispatch()
-  const [page, setPage] = useState(1)
-  const [limit, setLimit] = useState(20)
-  const { sort, sortBy } = useListSort<LdapServerSortField>("id", () => {
-    setPage(1)
-  })
-  const {
-    data: lastData,
-    currentData,
-    error,
-    isFetching,
-  } = useListLdapServersQuery({
-    page,
-    limit,
-    ...sort,
-  })
-  const [deleteServer, { isLoading: isDeleting }] =
-    useDeleteLdapServerMutation()
-  const [testServer, { isLoading: isTesting }] = useTestLdapServerMutation()
-  const [serverToDelete, setServerToDelete] = useState<LdapServer | null>(null)
-  const [deleteError, setDeleteError] = useState(false)
-  const data = error
-    ? undefined
-    : (currentData ?? (isFetching ? lastData : undefined))
-  const servers = data?.items ?? []
-  const total = data?.total ?? 0
-  const totalPages = data?.pages ?? 0
-  const isMobile = useMediaQuery(theme => theme.breakpoints.down("sm"))
+  const controls = useListPage<LdapServerSortField>("id")
+  const { page, limit, sort } = controls
+  const query = useListLdapServersQuery({ page, limit, ...sort })
+  const [remove, { isLoading }] = useDeleteLdapServerMutation()
+  const [testServer, test] = useTestLdapServerMutation()
+  const [target, setTarget] = useState<LdapServer>()
+  const narrow = useMediaQuery(theme => theme.breakpoints.down(1320))
   const sortLabels: Record<LdapServerSortField, string> = {
     id: "ID",
     name: t("ldapServers.name"),
@@ -164,245 +156,160 @@ export const LdapServersPage = () => {
     updated_at: t("common.updatedAt"),
   }
 
-  useEffect(() => {
-    if (currentData && currentData.pages > 0 && page > currentData.pages) {
-      setPage(currentData.pages)
-    }
-  }, [currentData, page])
-
-  const openDeleteDialog = (server: LdapServer) => {
-    setDeleteError(false)
-    setServerToDelete(server)
-  }
-
-  const closeDeleteDialog = () => {
-    setDeleteError(false)
-    setServerToDelete(null)
-  }
-
-  const handleDelete = async () => {
-    if (!serverToDelete) {
-      return
-    }
-    setDeleteError(false)
-    try {
-      await deleteServer(serverToDelete.id).unwrap()
-      setServerToDelete(null)
-    } catch {
-      setDeleteError(true)
-    }
-  }
-
   const handleTest = async (server: LdapServer) => {
     const { data, error } = await testServer(server.id)
+    if (isForbiddenError(error)) return
     const success = data?.success === true
     const detail = getApiErrorDetail(error && "data" in error && error.data)
-    const message = data?.message
-
+    const message =
+      detail ??
+      (data?.message?.trim()
+        ? data.message
+        : t(success ? "ldapServers.testSuccess" : "ldapServers.testFailure"))
     dispatch(
       showNotification({
-        message:
-          detail ??
-          (message?.trim()
-            ? message
-            : t(
-                success ? "ldapServers.testSuccess" : "ldapServers.testFailure",
-              )),
+        message: server.name + " · " + message,
         severity: success ? "success" : "error",
       }),
     )
   }
-
-  if (isForbiddenError(error)) {
-    return <AccessDenied />
-  }
-
+  const actions = (server: LdapServer) => (
+    <ServerActions
+      server={server}
+      testing={test.isLoading ? test.originalArgs : undefined}
+      onTest={() => {
+        void handleTest(server)
+      }}
+      onDelete={() => {
+        setTarget(server)
+      }}
+    />
+  )
+  const endpoint = (server: LdapServer) => (
+    <Box component="span" sx={{ overflowWrap: "anywhere" }}>
+      {server.host}
+      <Box
+        component="span"
+        sx={{ color: "text.secondary", whiteSpace: "nowrap" }}
+      >
+        :{server.port}
+      </Box>
+    </Box>
+  )
+  const title = (server: LdapServer) => (
+    <RowName
+      to={serverPath(server) + "/edit"}
+      name={server.name}
+      icon={<DnsOutlined />}
+      detail={
+        narrow ? (
+          <>
+            {endpoint(server)}
+            {server.use_ssl && (
+              <LockOutlined
+                color="success"
+                aria-label="LDAPS"
+                sx={{ verticalAlign: "middle", ml: 0.5, fontSize: 15 }}
+              />
+            )}
+          </>
+        ) : (
+          server.domain
+        )
+      }
+    />
+  )
+  const status = (server: LdapServer) => (
+    <StatusChip
+      label={t(server.is_active ? "common.active" : "common.inactive")}
+      color={server.is_active ? "success" : "default"}
+    />
+  )
+  const protocol = (server: LdapServer) => (server.use_ssl ? "LDAPS" : "LDAP")
   return (
-    <Box sx={{ p: 2 }}>
-      {data && (
-        <Box sx={{ mb: 2, display: "flex", justifyContent: "flex-end" }}>
-          <Button
-            component={Link}
-            to="/ldap-servers/create"
-            variant="contained"
-          >
-            {t("common.create")}
-          </Button>
-        </Box>
-      )}
-
-      {data && isMobile && (
-        <ListSortControls fields={sortLabels} sort={sort} onSort={sortBy} />
-      )}
-      <ListProgress isFetching={isFetching && data !== undefined} />
-
-      {error && (
-        <Typography color="error" sx={{ mb: 2 }}>
-          {getApiErrorDetail("data" in error ? error.data : undefined) ??
-            t("ldapServers.loadError")}
-        </Typography>
-      )}
-
-      {data && !isFetching && servers.length === 0 && (
-        <Typography color="text.secondary">{t("ldapServers.empty")}</Typography>
-      )}
-
-      {servers.length > 0 && isMobile && (
-        <>
-          <Stack spacing={1} aria-busy={isFetching}>
-            {servers.map(server => (
-              <Card key={server.id}>
-                <CardContent>
-                  <Typography variant="h6" component="div">
-                    {server.name}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    {server.host}:{server.port}
-                  </Typography>
-                  <Box
-                    sx={{ mt: 1, display: "flex", gap: 1, flexWrap: "wrap" }}
-                  >
-                    <Chip
-                      label={
-                        server.is_active
-                          ? t("common.active")
-                          : t("common.inactive")
-                      }
-                      color={server.is_active ? "success" : "default"}
-                      size="small"
-                    />
-                    {server.use_ssl && (
-                      <Chip label={t("ldapServers.ssl")} size="small" />
-                    )}
-                  </Box>
-                  <Divider sx={{ my: 1 }} />
-                  <Typography variant="body2" color="text.secondary">
-                    {t("ldapServers.priority")}: {server.priority}
-                  </Typography>
-                </CardContent>
-                <CardActions>
-                  <LdapServerActions
-                    server={server}
-                    onDelete={openDeleteDialog}
-                    onTest={server => {
-                      void handleTest(server)
-                    }}
-                    isTesting={isTesting}
-                  />
-                </CardActions>
-              </Card>
-            ))}
-          </Stack>
-          <Box sx={{ display: "flex", justifyContent: "center", mt: 2 }}>
-            <Pagination
-              count={totalPages}
-              page={page}
-              onChange={(_event, value) => {
-                setPage(value)
-              }}
-              color="primary"
-            />
-          </Box>
-        </>
-      )}
-
-      {!isMobile && servers.length > 0 && (
-        <TableContainer component={Paper}>
-          <Table size="small" aria-busy={isFetching}>
-            <TableHead>
-              <TableRow>
-                {tableFields.map(field => (
-                  <SortableTableCell
-                    key={field}
-                    field={field}
-                    label={sortLabels[field]}
-                    sort={sort}
-                    onSort={sortBy}
-                  />
-                ))}
-                <TableCell>{t("common.actions")}</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {servers.map(server => (
-                <TableRow key={server.id} hover>
-                  <TableCell>{server.id}</TableCell>
-                  <TableCell>{server.name}</TableCell>
-                  <TableCell>{server.host}</TableCell>
-                  <TableCell>{server.port}</TableCell>
-                  <TableCell>
-                    {server.use_ssl ? t("common.yes") : t("common.no")}
-                  </TableCell>
-                  <TableCell>{server.priority}</TableCell>
-                  <TableCell>
-                    {server.is_active ? t("common.yes") : t("common.no")}
-                  </TableCell>
-                  <TableCell>
-                    <LdapServerActions
-                      server={server}
-                      onDelete={openDeleteDialog}
-                      onTest={server => {
-                        void handleTest(server)
-                      }}
-                      isTesting={isTesting}
-                    />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      )}
-
-      {!isMobile && total > 0 && (
-        <TablePagination
-          component="div"
-          count={total}
-          page={page - 1}
-          onPageChange={(_event, newPage) => {
-            setPage(newPage + 1)
+    <>
+      <AdminList<LdapServer, LdapServerSortField>
+        {...controls}
+        query={query}
+        keyOf={server => server.id}
+        sortLabels={sortLabels}
+        title={t("ldapServers.title")}
+        empty={t("ldapServers.empty")}
+        loadError={t("ldapServers.loadError")}
+        createTo="/ldap-servers/create"
+        actions={actions}
+        actionsWidth={150}
+        columns={[
+          { field: "id", label: "ID", width: 62, render: server => server.id },
+          {
+            field: "name",
+            label: t("ldapServers.server"),
+            width: narrow ? undefined : "22%",
+            render: title,
+          },
+          ...(narrow
+            ? []
+            : [
+                {
+                  field: "host" as const,
+                  label: t("ldapServers.address"),
+                  render: endpoint,
+                },
+                {
+                  field: "use_ssl" as const,
+                  label: t("ldapServers.protocol"),
+                  width: 110,
+                  render: (server: LdapServer) => (
+                    <Stack
+                      direction="row"
+                      sx={{ alignItems: "center", gap: 0.5 }}
+                    >
+                      {protocol(server)}
+                      {server.use_ssl && (
+                        <LockOutlined color="success" sx={{ fontSize: 16 }} />
+                      )}
+                    </Stack>
+                  ),
+                },
+              ]),
+          {
+            field: "priority",
+            label: sortLabels.priority,
+            width: 120,
+            render: server => server.priority,
+          },
+          {
+            field: "is_active",
+            label: t("users.status"),
+            width: 130,
+            render: status,
+          },
+        ]}
+        card={server => (
+          <>
+            {title(server)}
+            <Typography color="textSecondary" variant="body2">
+              {protocol(server)} · {t("ldapServers.priority")} {server.priority}
+            </Typography>
+            <CardFooter>
+              {status(server)}
+              {actions(server)}
+            </CardFooter>
+          </>
+        )}
+      />
+      {target && (
+        <DeleteDialog
+          title={t("ldapServers.deleteDialogTitle")}
+          message={t("ldapServers.deleteDialogBody", { name: target.name })}
+          failure={t("ldapServers.deleteError")}
+          busy={isLoading}
+          onClose={() => {
+            setTarget(undefined)
           }}
-          rowsPerPage={limit}
-          onRowsPerPageChange={event => {
-            setLimit(Number.parseInt(event.target.value, 10))
-            setPage(1)
-          }}
-          rowsPerPageOptions={[10, 20, 50]}
-          labelRowsPerPage={t("common.rowsPerPage")}
-          labelDisplayedRows={({ from, to, count }) =>
-            t("common.displayedRows", { from, to, count })
-          }
+          onDelete={() => remove(target.id).unwrap()}
         />
       )}
-
-      <Dialog open={serverToDelete !== null} onClose={closeDeleteDialog}>
-        <DialogTitle>{t("ldapServers.deleteDialogTitle")}</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            {t("ldapServers.deleteDialogBody", {
-              name: serverToDelete?.name ?? "",
-            })}
-          </DialogContentText>
-          {deleteError && (
-            <Typography color="error" sx={{ mt: 1 }}>
-              {t("ldapServers.deleteError")}
-            </Typography>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={closeDeleteDialog}>{t("common.cancel")}</Button>
-          <Button
-            color="error"
-            variant="contained"
-            disabled={isDeleting}
-            onClick={() => {
-              void handleDelete()
-            }}
-          >
-            {t("common.delete")}
-          </Button>
-        </DialogActions>
-      </Dialog>
-    </Box>
+    </>
   )
 }

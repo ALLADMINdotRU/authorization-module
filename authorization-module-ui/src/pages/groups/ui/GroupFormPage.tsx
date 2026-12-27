@@ -3,17 +3,18 @@ import {
   FormLayout,
   FormSection,
   FormActions,
-  formColumns,
+  formFields,
 } from "../../../shared/ui/form"
 import { useRef, useState } from "react"
 import type { SubmitEvent } from "react"
 import {
   Alert,
+  Chip,
+  Tooltip,
   Box,
   Button,
   CircularProgress,
   TextField,
-  Stack,
 } from "@mui/material"
 import { skipToken } from "@reduxjs/toolkit/query"
 import { useTranslation } from "react-i18next"
@@ -49,7 +50,8 @@ const GroupForm = ({
   const navigate = useNavigate()
   const [name, setName] = useState(group?.name ?? "")
   const [description, setDescription] = useState(group?.description ?? "")
-  const [userIds, setUserIds] = useState(new Set(users.map(user => user.id)))
+  const [members, setMembers] = useState(users)
+  const userIds = new Set(members.map(user => user.id))
   const [error, setError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [savedPart, setSavedPart] = useState(false)
@@ -115,54 +117,60 @@ const GroupForm = ({
         void onSubmit(event)
       }}
     >
-      <Box sx={formColumns}>
-        <FormSection title={t("common.details")} icon={<GroupsOutlined />}>
-          <Stack spacing={2}>
-            {group?.is_builtin && (
-              <Alert severity="info" sx={{ borderRadius: 2 }}>
-                {t("groups.builtinHint")}
-              </Alert>
-            )}
-            <TextField
-              size="small"
-              fullWidth
-              label={t("groups.name")}
-              value={name}
-              onChange={event => {
-                setName(event.target.value)
-              }}
-              required
-              disabled={isSaving || group?.is_builtin}
-              error={name.length > 0 && !name.trim()}
-              helperText={
-                name.length > 0 && !name.trim()
-                  ? t("roleForm.nameRequired")
-                  : undefined
-              }
-            />
-            <TextField
-              size="small"
-              fullWidth
-              label={t("groups.description")}
-              value={description}
-              onChange={event => {
-                setDescription(event.target.value)
-              }}
-              multiline
-              minRows={3}
-              disabled={isSaving}
-            />
-          </Stack>
-        </FormSection>
-        <Stack spacing={2.5} sx={{ minWidth: 0 }}>
-          <GroupUsersPicker
-            assigned={users}
-            selected={userIds}
-            onChange={setUserIds}
+      <FormSection
+        title={t("common.details")}
+        icon={<GroupsOutlined />}
+        action={
+          group?.is_builtin ? (
+            <Tooltip title={t("groups.builtinHint")}>
+              <Chip
+                label={t("groups.builtin")}
+                size="small"
+                sx={{ bgcolor: "action.selected", color: "primary.main" }}
+              />
+            </Tooltip>
+          ) : undefined
+        }
+      >
+        <Box sx={formFields}>
+          <TextField
+            size="small"
+            fullWidth
+            label={t("groups.name")}
+            value={name}
+            onChange={event => {
+              setName(event.target.value)
+            }}
+            required
+            disabled={isSaving || group?.is_builtin}
+            title={group?.is_builtin ? t("groups.builtinHint") : undefined}
+            error={name.length > 0 && !name.trim()}
+            helperText={
+              name.length > 0 && !name.trim()
+                ? t("roleForm.nameRequired")
+                : undefined
+            }
+          />
+          <TextField
+            size="small"
+            fullWidth
+            label={t("groups.description")}
+            value={description}
+            onChange={event => {
+              setDescription(event.target.value)
+            }}
+            multiline
+            minRows={1}
+            maxRows={4}
             disabled={isSaving}
           />
-        </Stack>
-      </Box>
+        </Box>
+      </FormSection>
+      <GroupUsersPicker
+        selected={members}
+        onChange={setMembers}
+        disabled={isSaving}
+      />
       <FormActions backTo="/groups" saving={isSaving} disabled={!name.trim()}>
         {error && (
           <SaveErrorAlert>

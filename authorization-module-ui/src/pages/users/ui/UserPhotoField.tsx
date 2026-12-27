@@ -1,7 +1,6 @@
 import PhotoCameraOutlinedIcon from "@mui/icons-material/PhotoCameraOutlined"
 import PersonOutlineOutlinedIcon from "@mui/icons-material/PersonOutlineOutlined"
-import { Avatar, Box, Button, Chip, Stack, Typography } from "@mui/material"
-import { alpha } from "@mui/material/styles"
+import { Avatar, Box, Button, Stack, Typography } from "@mui/material"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AvatarCropDialog } from "./AvatarCropDialog"
@@ -49,35 +48,52 @@ export const UserPhotoField = ({
 
   return (
     <Stack
-      spacing={1.5}
+      spacing={1.25}
       sx={{ alignItems: "center", textAlign: "center", minWidth: 0 }}
     >
-      <Chip
-        sx={{ alignSelf: "flex-start" }}
-        size="small"
-        variant="outlined"
-        color="primary"
-        label={authMethod}
-        aria-label={`${t("userForm.authMethod")}: ${authMethod}`}
-      />
-      <Avatar
-        src={(canEdit ? previewUrl : undefined) ?? savedPhotoUrl}
-        alt={t("userPhoto.title")}
-        sx={theme => ({
-          width: 88,
-          height: 88,
-          fontSize: "1.75rem",
-          fontWeight: 600,
-          bgcolor: alpha(theme.palette.primary.main, 0.1),
-          color: "primary.main",
-        })}
+      <Stack
+        direction="row"
+        sx={{
+          alignItems: "center",
+          gap: 1.5,
+          width: "100%",
+          textAlign: "left",
+        }}
       >
-        {initials || <PersonOutlineOutlinedIcon fontSize="large" />}
-      </Avatar>
+        <Avatar
+          src={(canEdit ? previewUrl : undefined) ?? savedPhotoUrl}
+          alt={t("userPhoto.title")}
+          sx={{
+            width: 60,
+            height: 60,
+            fontSize: "1.25rem",
+            fontWeight: 600,
+            bgcolor: "action.selected",
+            color: "primary.main",
+          }}
+        >
+          {initials || <PersonOutlineOutlinedIcon fontSize="large" />}
+        </Avatar>
+        <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+            {displayName.trim() || t("userForm.newUser")}
+          </Typography>
+          <Typography
+            variant="caption"
+            color="textSecondary"
+            aria-label={t("userForm.authMethod")}
+          >
+            {authMethod === "local"
+              ? t("profile.localAuth")
+              : authMethod.toUpperCase()}
+          </Typography>
+        </Box>
+      </Stack>
       {canEdit && (
         <>
           <Button
             type="button"
+            fullWidth
             size="small"
             variant="outlined"
             sx={{ textTransform: "none", borderRadius: 2 }}
@@ -108,7 +124,7 @@ export const UserPhotoField = ({
         </>
       )}
       {!canEdit && (
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" color="textSecondary">
           {t("userPhoto.fromDirectory")}
         </Typography>
       )}
