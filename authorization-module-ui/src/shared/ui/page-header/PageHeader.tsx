@@ -20,42 +20,35 @@ export const PageHeader = ({
     <Box
       component="header"
       ref={headerRef}
-      sx={theme => ({
+      sx={{
+        position: "sticky",
+        top: 0,
+        zIndex: theme => theme.zIndex.appBar,
         display: "flex",
         alignItems: "center",
-        flexWrap: "wrap",
-        columnGap: 2,
-        rowGap: 1,
-        px: 2,
+        gap: { xs: 1, sm: 2 },
+        px: { xs: 1.5, sm: 3, lg: 3.5 },
         py: 1,
+        minHeight: { xs: 60, sm: 72 },
         borderBottom: 1,
         borderColor: "divider",
-        backgroundColor: "#dce6fb",
-        backgroundImage: "linear-gradient(110deg, #e8efff, #cddaf5)",
-        ...theme.applyStyles("dark", {
-          backgroundColor: "#23304a",
-          backgroundImage: "linear-gradient(110deg, #1c2639, #2b3b59)",
-        }),
-      })}
+        bgcolor: "background.paper",
+      }}
     >
       {leadingAction}
       <Typography
         variant="h4"
         component="h1"
-        sx={{ flex: 1, overflowWrap: "anywhere", minWidth: 0 }}
+        sx={{
+          flex: 1,
+          minWidth: 0,
+          fontSize: { xs: "1.125rem", sm: "1.375rem", lg: "1.5rem" },
+          overflowWrap: "anywhere",
+        }}
       >
         {title}
       </Typography>
-      <Box
-        sx={{
-          display: "flex",
-          gap: 1,
-          alignItems: "center",
-          justifyContent: "flex-end",
-          flexWrap: "wrap",
-          ml: "auto",
-        }}
-      >
+      <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
         {actions}
       </Box>
     </Box>

@@ -3,9 +3,12 @@ import { Box } from "@mui/material"
 
 export const formColumns = {
   display: "grid",
-  gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "280px minmax(0, 1fr)" },
+  gridTemplateColumns: {
+    xs: "minmax(0, 1fr)",
+    md: "minmax(245px, 30%) minmax(0, 1fr)",
+  },
   alignItems: "start",
-  gap: 2.5,
+  gap: { xs: 1.5, sm: 2 },
 }
 export const formFields = {
   display: "grid",
@@ -18,8 +21,10 @@ export const formFields = {
 export const FormLayout = ({
   children,
   onSubmit,
+  noValidate,
 }: {
   children: ReactNode
+  noValidate?: boolean
   onSubmit: (event: SubmitEvent<HTMLFormElement>) => void
 }) => (
   <Box
@@ -27,14 +32,15 @@ export const FormLayout = ({
       width: "100%",
       maxWidth: 1180,
       mx: "auto",
-      p: { xs: 1.5, sm: 3, lg: 4 },
+      p: { xs: 1.5, sm: 3, lg: 3.5 },
     }}
   >
     <Box
       component="form"
       autoComplete="off"
+      noValidate={noValidate}
       onSubmit={onSubmit}
-      sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}
+      sx={{ display: "flex", flexDirection: "column", gap: { xs: 1.5, sm: 2 } }}
     >
       {children}
     </Box>

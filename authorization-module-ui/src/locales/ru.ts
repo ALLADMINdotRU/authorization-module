@@ -36,8 +36,20 @@ export default {
     displayedRows: "{{from}}–{{to}} из {{count}}",
   },
   navigation: {
+    brand: "Авторизация",
+    management: "Управление",
+    integrations: "Интеграции",
+    collapse: "Свернуть меню",
+    pin: "Закрепить меню",
     home: "Главная",
-    homeMessage: "Вы на главной странице",
+    language: "Язык",
+    quickAccess: "Быстрый доступ",
+    overview: {
+      users: "Учётные записи, контакты и доступ",
+      groups: "Команды, подразделения и участники",
+      roles: "Права и назначение ролей",
+      ldapServers: "Подключения и пользователи домена",
+    },
     sections: "Разделы",
     openMenu: "Открыть меню",
     closeMenu: "Закрыть меню",
@@ -48,6 +60,8 @@ export default {
     ldapServers: "LDAP-серверы",
   },
   userMenu: {
+    useLight: "Включить светлую тему",
+    useDark: "Включить тёмную тему",
     label: "Меню пользователя",
     russian: "Русский",
     english: "Английский",
@@ -70,16 +84,20 @@ export default {
   },
   users: {
     title: "Пользователи",
+    person: "Пользователь",
+    status: "Статус",
+    showDeleted: "Показывать удалённых",
+    previous: "Предыдущая страница",
+    next: "Следующая страница",
     avatar: "Аватар",
-    showDeleted: "Показывать удалённых пользователей",
     loadError: "Не удалось загрузить пользователей",
     empty: "Нет пользователей",
     deleteDialogTitle: "Удалить пользователя?",
-    deleteDialogBody: "Пользователь «{{username}}» будет удалён безвозвратно.",
+    deleteDialogBody:
+      "Пользователь «{{username}}» потеряет доступ к системе. Учётную запись можно будет восстановить.",
     deleteError: "Не удалось удалить пользователя",
     restoreError: "Не удалось восстановить пользователя",
     deletedAt: "Дата удаления",
-    deletedLabel: "Удалён:",
   },
   userPhoto: {
     title: "Фотография",
@@ -95,6 +113,13 @@ export default {
     applyCrop: "Применить",
     uploadError:
       "Пользователь сохранён. Не удалось загрузить фото. Нажмите «Сохранить», чтобы повторить.",
+  },
+  assignments: {
+    selected: "Выбрано",
+    remove: "Убрать {{name}} из выбранных",
+    locked: "Назначено автоматически",
+    empty: "Пока ничего не выбрано",
+    hint: "Отметьте нужные строки в списке",
   },
   userForm: {
     sections: "Разделы карточки пользователя",
@@ -149,6 +174,8 @@ export default {
     deleteError: "Не удалось удалить роль",
   },
   groups: {
+    type: "Тип",
+    custom: "Обычная",
     title: "Группы",
     createTitle: "Создание группы",
     editTitle: "Редактирование группы",
@@ -164,15 +191,18 @@ export default {
     loadError: "Не удалось загрузить группы",
     deleteDialogTitle: "Удалить группу?",
     deleteDialogBody:
-      "Группа «{{name}}» будет удалена. Пользователи сохранятся, но потеряют права, полученные только через эту группу.",
+      "Группа «{{name}}» будет удалена. Учётные записи и роли участников сохранятся.",
     deleteError: "Не удалось удалить группу",
     partialSave:
       "Часть изменений уже сохранена. Нажмите «Сохранить», чтобы повторить оставшиеся изменения.",
   },
   roleForm: {
+    sections: "Разделы карточки роли",
     nameRequired: "Введите имя",
   },
   permissions: {
+    all: "Все",
+    count: "Права",
     empty: "Права не найдены.",
     loadError: "Не удалось загрузить права.",
     roleTitle: "Права роли",
@@ -184,6 +214,10 @@ export default {
     adminHasAll: "Роль администратора имеет все права.",
   },
   ldapServers: {
+    server: "Сервер",
+    address: "Адрес",
+    protocol: "Протокол",
+    more: "Действия для {{name}}",
     title: "LDAP-серверы",
     createTitle: "Создание LDAP-сервера",
     editTitle: "Редактирование LDAP-сервера",

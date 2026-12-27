@@ -16,6 +16,7 @@ import {
   Box,
   CircularProgress,
   FormControlLabel,
+  Divider,
   Switch,
   Stack,
   TextField,
@@ -179,7 +180,6 @@ export const LdapServerFormPage = () => {
           title={t("ldapServerForm.settingsTitle")}
           icon={<TuneOutlined />}
         >
-          {" "}
           <Stack spacing={2}>
             <TextField
               size="small"
@@ -201,54 +201,50 @@ export const LdapServerFormPage = () => {
               error={!!errors.priority}
               helperText={errors.priority?.message}
             />
-            <Controller
-              name="is_active"
-              control={control}
-              render={({ field }) => (
-                <FormControlLabel
-                  labelPlacement="start"
-                  sx={{ m: 0, width: "100%", justifyContent: "space-between" }}
-                  label={t("common.active")}
-                  control={
-                    <Switch
-                      disabled={isSubmitting}
-                      checked={field.value}
-                      onChange={event => {
-                        field.onChange(event.target.checked)
+            <Stack divider={<Divider />}>
+              {(
+                [
+                  ["is_active", t("common.active")],
+                  ["auto_login_enabled", t("ldapServerForm.autoLogin")],
+                  ["use_ssl", t("ldapServerForm.useSsl")],
+                ] as const
+              ).map(([name, label]) => (
+                <Controller
+                  key={name}
+                  name={name}
+                  control={control}
+                  render={({ field }) => (
+                    <FormControlLabel
+                      labelPlacement="start"
+                      slotProps={{ typography: { variant: "body2" } }}
+                      sx={{
+                        m: 0,
+                        py: 0.75,
+                        width: "100%",
+                        justifyContent: "space-between",
                       }}
+                      label={label}
+                      control={
+                        <Switch
+                          disabled={isSubmitting}
+                          checked={field.value}
+                          onChange={(_, checked) => {
+                            field.onChange(checked)
+                          }}
+                        />
+                      }
                     />
-                  }
+                  )}
                 />
-              )}
-            />
-            <Controller
-              name="auto_login_enabled"
-              control={control}
-              render={({ field }) => (
-                <FormControlLabel
-                  labelPlacement="start"
-                  sx={{ m: 0, width: "100%", justifyContent: "space-between" }}
-                  label={t("ldapServerForm.autoLogin")}
-                  control={
-                    <Switch
-                      disabled={isSubmitting}
-                      checked={field.value}
-                      onChange={event => {
-                        field.onChange(event.target.checked)
-                      }}
-                    />
-                  }
-                />
-              )}
-            />
+              ))}
+            </Stack>
           </Stack>
         </FormSection>
-        <Stack spacing={2.5} sx={{ minWidth: 0 }}>
+        <Stack spacing={2} sx={{ minWidth: 0 }}>
           <FormSection
             title={t("ldapServerForm.connectionTitle")}
             icon={<DnsOutlined />}
           >
-            {" "}
             <Box sx={formFields}>
               <TextField
                 size="small"
@@ -278,39 +274,12 @@ export const LdapServerFormPage = () => {
                 label={t("ldapServerForm.domain")}
                 {...register("domain")}
               />
-              <Box sx={{ gridColumn: "1 / -1" }}>
-                <Controller
-                  name="use_ssl"
-                  control={control}
-                  render={({ field }) => (
-                    <FormControlLabel
-                      labelPlacement="start"
-                      sx={{
-                        m: 0,
-                        width: "100%",
-                        justifyContent: "space-between",
-                      }}
-                      label={t("ldapServerForm.useSsl")}
-                      control={
-                        <Switch
-                          disabled={isSubmitting}
-                          checked={field.value}
-                          onChange={event => {
-                            field.onChange(event.target.checked)
-                          }}
-                        />
-                      }
-                    />
-                  )}
-                />
-              </Box>
             </Box>
           </FormSection>
           <FormSection
             title={t("ldapServerForm.credentialsTitle")}
             icon={<LockOutlined />}
           >
-            {" "}
             <Box sx={formFields}>
               <TextField
                 size="small"
@@ -338,7 +307,6 @@ export const LdapServerFormPage = () => {
             title={t("ldapServerForm.searchTitle")}
             icon={<SearchOutlined />}
           >
-            {" "}
             <Stack spacing={2}>
               <TextField
                 size="small"

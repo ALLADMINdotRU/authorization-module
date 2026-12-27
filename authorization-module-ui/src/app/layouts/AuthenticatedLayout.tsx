@@ -1,8 +1,6 @@
 import { useId, useState } from "react"
-import CloseIcon from "@mui/icons-material/Close"
 import MenuIcon from "@mui/icons-material/Menu"
-import { Box, Drawer, IconButton } from "@mui/material"
-import type { Theme } from "@mui/material/styles"
+import { Box, Drawer, IconButton, useMediaQuery } from "@mui/material"
 import type { ParseKeys } from "i18next"
 import { useTranslation } from "react-i18next"
 import { Outlet, useMatches, useNavigate } from "react-router-dom"
@@ -16,11 +14,6 @@ import {
 import { PageHeader } from "../../shared/ui/page-header"
 import { SideNavigation } from "./SideNavigation"
 import { UserMenu } from "./UserMenu"
-
-const navigationSurface = (theme: Theme) => ({
-  backgroundColor: "#edf2fc",
-  ...theme.applyStyles("dark", { backgroundColor: "#1b2434" }),
-})
 
 const useLayoutPreference = (key: string, defaultValue: boolean) => {
   const [value, setValue] = useState(() => {
@@ -61,6 +54,8 @@ export const AuthenticatedLayout = () => {
   )
   const [isDrawerOpen, setIsDrawerOpen] = useState(false)
   const drawerId = useId()
+  const compact = useMediaQuery(theme => theme.breakpoints.down(960))
+  const showSidebar = !compact && isMenuPinned
   const navigate = useNavigate()
   const dispatch = useAppDispatch()
   const storedUser = useAppSelector(selectUser)
@@ -85,99 +80,97 @@ export const AuthenticatedLayout = () => {
   }
 
   return (
-    <Box
-      sx={{
-        display: "flex",
-        flexDirection: "column",
-        width: "100%",
-        minHeight: "100vh",
-      }}
-    >
-      <PageHeader
-        title={t(page?.titleKey ?? "navigation.home")}
-        leadingAction={
-          !isMenuPinned && (
-            <IconButton
-              aria-label={t("navigation.openMenu")}
-              aria-haspopup="dialog"
-              aria-expanded={isDrawerOpen}
-              aria-controls={isDrawerOpen ? drawerId : undefined}
-              onClick={() => {
-                setIsDrawerOpen(true)
-              }}
-            >
-              <MenuIcon />
-            </IconButton>
-          )
-        }
-        actions={
-          user && (
-            <UserMenu
-              user={user}
-              isLoggingOut={isLoggingOut}
-              isFullWidth={isFullWidth}
-              onToggleFullWidth={toggleFullWidth}
-              isMenuPinned={isMenuPinned}
-              onToggleMenuPinned={toggleMenuPinned}
-              onLogout={() => {
-                void handleLogout()
-              }}
-            />
-          )
-        }
-      />
-      <Box sx={{ display: "flex", flex: 1 }}>
-        {isMenuPinned && (
-          <Box
-            sx={[
-              navigationSurface,
-              {
-                width: { xs: 52, sm: 216 },
-                flexShrink: 0,
-                borderInlineEnd: 1,
-                borderColor: "divider",
-              },
-            ]}
-          >
-            <SideNavigation compactOnMobile />
-          </Box>
-        )}
+    <Box sx={{ display: "flex", minHeight: "100dvh" }}>
+      {showSidebar && (
         <Box
+          component="aside"
+          sx={{
+            position: "sticky",
+            top: 0,
+            height: "100dvh",
+            width: { md: 216, lg: 232 },
+            flexShrink: 0,
+            borderRight: 1,
+            borderColor: "divider",
+            bgcolor: "background.paper",
+          }}
+        >
+          <SideNavigation onTogglePinned={toggleMenuPinned} />
+        </Box>
+      )}
+      <Box
+        sx={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}
+      >
+        <PageHeader
+          title={t(page?.titleKey ?? "navigation.home")}
+          leadingAction={
+            !showSidebar && (
+              <IconButton
+                aria-label={t("navigation.openMenu")}
+                aria-haspopup="dialog"
+                aria-expanded={isDrawerOpen}
+                aria-controls={isDrawerOpen ? drawerId : undefined}
+                onClick={() => {
+                  setIsDrawerOpen(true)
+                }}
+              >
+                <MenuIcon />
+              </IconButton>
+            )
+          }
+          actions={
+            user && (
+              <UserMenu
+                user={user}
+                isLoggingOut={isLoggingOut}
+                isFullWidth={isFullWidth}
+                onToggleFullWidth={toggleFullWidth}
+                isMenuPinned={isMenuPinned}
+                onToggleMenuPinned={compact ? undefined : toggleMenuPinned}
+                onLogout={() => {
+                  void handleLogout()
+                }}
+              />
+            )
+          }
+        />
+        <Box
+          component="main"
           sx={{
             display: "flex",
             flexDirection: "column",
             flex: 1,
+            width: "100%",
             minWidth: 0,
-            maxWidth: isFullWidth ? "none" : 1600,
             mx: "auto",
+            maxWidth: isFullWidth ? "none" : 1600,
           }}
         >
           <Outlet />
         </Box>
       </Box>
       <Drawer
-        open={isDrawerOpen}
+        open={isDrawerOpen && !showSidebar}
         onClose={closeDrawer}
         slotProps={{
           paper: {
             id: drawerId,
             "aria-label": t("navigation.sections"),
-            sx: [
-              navigationSurface,
-              { width: 240, maxWidth: "85vw", backgroundImage: "none" },
-            ],
+            sx: { width: 272, maxWidth: "90vw" },
           },
         }}
       >
-        <Box sx={{ display: "flex", justifyContent: "flex-end", p: 1 }}>
-          <IconButton
-            aria-label={t("navigation.closeMenu")}
-            onClick={closeDrawer}
-          >
-            <CloseIcon />
-          </IconButton>
-        </Box>
-        <SideNavigation onNavigate={closeDrawer} />
+        <SideNavigation
+          onClose={closeDrawer}
+          onTogglePinned={
+            compact
+              ? undefined
+              : () => {
+                  closeDrawer()
+                  toggleMenuPinned()
+                }
+          }
+        />
       </Drawer>
     </Box>
   )

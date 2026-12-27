@@ -11,6 +11,7 @@ export {
   useUpdateUserMutation,
   useUploadUserPhotoMutation,
 } from "./api/userApi"
+export { getUserIdentity } from "./utils/getUserIdentity"
 export { getUserPhotoUrl } from "./utils/getUserPhotoUrl"
 export type {
   Group,

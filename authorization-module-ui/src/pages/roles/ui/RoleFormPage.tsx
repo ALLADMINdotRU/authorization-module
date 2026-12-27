@@ -1,3 +1,5 @@
+import PeopleOutlineRounded from "@mui/icons-material/PeopleOutlineRounded"
+import type { UserProfile } from "../../../entities/user"
 import { UsersPicker } from "../../../shared/ui/assignments"
 import {
   useGetRoleUsersQuery,
@@ -7,11 +9,12 @@ import BadgeOutlined from "@mui/icons-material/BadgeOutlined"
 import SecurityOutlined from "@mui/icons-material/SecurityOutlined"
 import {
   FormLayout,
+  FormTabs,
   FormSection,
   FormActions,
   formColumns,
 } from "../../../shared/ui/form"
-import { useMemo, useRef, useState } from "react"
+import { useId, useMemo, useRef, useState } from "react"
 import type { SubmitEvent } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import {
@@ -19,8 +22,6 @@ import {
   Box,
   CircularProgress,
   Stack,
-  Tabs,
-  Tab,
   TextField,
   Typography,
 } from "@mui/material"
@@ -64,8 +65,10 @@ const RoleForm = ({ role }: { role?: Role }) => {
   const [updateRole, { isLoading: isUpdating }] = useUpdateRoleMutation()
   const [submitError, setSubmitError] = useState(false)
 
+  const tabsId = useId()
   const [activeTab, setActiveTab] = useState(0)
-  const [selectedUsers, setSelectedUsers] = useState<Set<number>>()
+  const [selection, setSelection] = useState<UserProfile[]>()
+  const selectedUsers = selection && new Set(selection.map(user => user.id))
   const [savedRole, setSavedRole] = useState(role)
   const usersQuery = useGetRoleUsersQuery(role?.id ?? skipToken, {
     skip: activeTab !== 1,
@@ -74,7 +77,7 @@ const RoleForm = ({ role }: { role?: Role }) => {
   const savedUsers = useRef<Set<number> | undefined>(undefined)
   const [savingUsers, setSavingUsers] = useState(false)
   const [errorDetail, setErrorDetail] = useState<string>()
-  const builtin = role?.name === "admin" || role?.name === "user"
+  const builtin = isAdminRole || role?.name === "user"
   const schema = useMemo(() => buildRoleSchema(t), [t])
 
   const {
@@ -144,19 +147,29 @@ const RoleForm = ({ role }: { role?: Role }) => {
   }
 
   return (
-    <FormLayout onSubmit={handleFormSubmit}>
-      <Tabs
+    <FormLayout noValidate onSubmit={handleFormSubmit}>
+      <FormTabs
+        id={tabsId}
+        label={t("roleForm.sections")}
         value={activeTab}
-        onChange={(_, value: number) => {
-          setActiveTab(value)
-        }}
-        aria-label={t("userForm.sections")}
-      >
-        <Tab label={t("userForm.dataTab")} />
-        <Tab label={t("users.title")} />
-      </Tabs>
+        onChange={setActiveTab}
+        tabs={[
+          {
+            key: "data",
+            label: t("userForm.dataTab"),
+            icon: <BadgeOutlined />,
+          },
+          {
+            key: "users",
+            label: t("users.title"),
+            icon: <PeopleOutlineRounded />,
+          },
+        ]}
+      />
       <Box
         role="tabpanel"
+        id={`${tabsId}-data-panel`}
+        aria-labelledby={`${tabsId}-data-tab`}
         hidden={activeTab !== 0}
         sx={{ ...formColumns, display: activeTab === 0 ? "grid" : "none" }}
       >
@@ -218,7 +231,12 @@ const RoleForm = ({ role }: { role?: Role }) => {
           )}
         </FormSection>
       </Box>
-      <Box role="tabpanel" hidden={activeTab !== 1}>
+      <Box
+        role="tabpanel"
+        id={`${tabsId}-users-panel`}
+        aria-labelledby={`${tabsId}-users-tab`}
+        hidden={activeTab !== 1}
+      >
         {activeTab === 1 &&
           (role && !usersQuery.currentData ? (
             usersQuery.error ? (
@@ -235,12 +253,8 @@ const RoleForm = ({ role }: { role?: Role }) => {
           ) : (
             <UsersPicker
               title={t("users.title")}
-              assigned={usersQuery.currentData?.users ?? []}
-              selected={
-                selectedUsers ??
-                new Set(usersQuery.currentData?.users.map(user => user.id))
-              }
-              onChange={setSelectedUsers}
+              selected={selection ?? usersQuery.currentData?.users ?? []}
+              onChange={setSelection}
               disabled={isSubmitting}
             />
           ))}

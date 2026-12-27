@@ -30,11 +30,12 @@ export const FormActions = ({
       variant="outlined"
       sx={{
         position: "sticky",
-        bottom: { xs: 8, sm: 16 },
+        bottom: { xs: 0, sm: 16 },
         zIndex: 2,
-        p: { xs: 1.5, sm: 2 },
+        px: { xs: 1.5, sm: 2 },
+        py: 1.5,
         borderRadius: 3,
-        boxShadow: 2,
+        boxShadow: "0 3px 12px rgba(20,35,60,0.07)",
       }}
     >
       <Stack
@@ -44,7 +45,7 @@ export const FormActions = ({
       >
         <Typography
           variant="body2"
-          color="text.secondary"
+          color="textSecondary"
           sx={{ display: { xs: "none", sm: "block" } }}
         >
           {hint ?? t("common.saveHint")}
@@ -58,6 +59,7 @@ export const FormActions = ({
             component={Link}
             to={backTo}
             disabled={saving}
+            color="inherit"
             sx={{ textTransform: "none", borderRadius: 2 }}
           >
             {t("common.back")}

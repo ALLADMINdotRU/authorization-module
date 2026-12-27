@@ -1,5 +1,6 @@
 import { RolesPicker } from "../../../shared/ui/assignments"
-import { useListRolesQuery } from "../../../entities/role"
+import AdminPanelSettingsOutlined from "@mui/icons-material/AdminPanelSettingsOutlined"
+import { type Role, useListRolesQuery } from "../../../entities/role"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 import type { SubmitEvent } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -16,7 +17,6 @@ import {
   Button,
   Card,
   CardContent,
-  Chip,
   CircularProgress,
   Divider,
   FormControlLabel,
@@ -25,8 +25,6 @@ import {
   Tooltip,
   Stack,
   Switch,
-  Tab,
-  Tabs,
   TextField,
   Typography,
 } from "@mui/material"
@@ -57,16 +55,11 @@ import { UserGroupsField } from "./UserGroupsField"
 import {
   FormSection as UserFormSection,
   FormActions,
+  FormTabs,
+  FormLayout,
+  formColumns,
+  formFields,
 } from "../../../shared/ui/form"
-
-const fieldGrid = {
-  display: "grid",
-  gridTemplateColumns: {
-    xs: "minmax(0, 1fr)",
-    sm: "repeat(2, minmax(0, 1fr))",
-  },
-  gap: 2,
-}
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -120,7 +113,7 @@ const UserForm = ({ id }: { id?: string }) => {
     { page: 1, limit: 100 },
     { skip: isEdit },
   )
-  const [roleSelection, setRoleSelection] = useState<Set<number>>()
+  const [roleSelection, setRoleSelection] = useState<Role[]>()
   const groupsQuery = useListUserGroupOptionsQuery(undefined)
   const accessQuery = useListUsersQuery(
     isEdit ? skipToken : { include_deleted: false, limit: 1 },
@@ -149,10 +142,15 @@ const UserForm = ({ id }: { id?: string }) => {
     ? []
     : (rolesQuery.currentData?.items ?? []).filter(role => role.name === "user")
   const assignedRoles = user?.roles ?? defaultRoles
-  const roleIds = new Set([
-    ...(roleSelection ?? assignedRoles.map(role => role.id)),
-    ...defaultRoles.map(role => role.id),
-  ])
+  const selectedRoles = Array.from(
+    new Map(
+      [...(roleSelection ?? assignedRoles), ...defaultRoles].map(role => [
+        role.id,
+        role,
+      ]),
+    ).values(),
+  )
+  const roleIds = new Set(selectedRoles.map(role => role.id))
   const rolesChanged =
     roleSelection !== undefined &&
     (roleIds.size !== assignedRoles.length ||
@@ -349,394 +347,339 @@ const UserForm = ({ id }: { id?: string }) => {
     )
   }
 
-  const groupsSection = (
-    <UserFormSection
-      title={t("userForm.accessTitle")}
-      icon={<GroupsOutlined />}
-      action={
-        isEdit ? (
-          <Chip
-            size="small"
-            label={t("userForm.selectedGroups", {
-              count: groupIds.size,
-            })}
-            sx={{ fontSize: "0.75rem" }}
-          />
-        ) : undefined
-      }
-    >
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        {t(isEdit ? "userForm.groupsHint" : "userForm.createGroupsHint")}
-      </Typography>
-      <UserGroupsField
-        assigned={user?.groups ?? defaultGroups}
-        options={groupsQuery.currentData}
-        error={groupsQuery.error}
-        onRetry={() => {
-          void groupsQuery.refetch()
-        }}
-        selected={groupIds}
-        onChange={setSelection}
-        disabled={isSubmitting}
-        layout="list"
-        lockedIds={isEdit ? undefined : defaultGroupIds}
-      />
-    </UserFormSection>
-  )
-
   return (
-    <Box
-      sx={{
-        width: "100%",
-        maxWidth: 1180,
-        mx: "auto",
-        p: { xs: 1.5, sm: 3, lg: 4 },
-      }}
-    >
+    <FormLayout noValidate onSubmit={handleFormSubmit}>
+      <FormTabs
+        id={tabsId}
+        label={t("userForm.sections")}
+        value={activeTab}
+        onChange={setActiveTab}
+        tabs={[
+          {
+            key: "data",
+            label: t("userForm.dataTab"),
+            icon: <PersonOutlineOutlined />,
+          },
+          {
+            key: "groups",
+            label: t("userForm.groups"),
+            icon: <GroupsOutlined />,
+          },
+          {
+            key: "roles",
+            label: t("roles.title"),
+            icon: <AdminPanelSettingsOutlined />,
+          },
+        ]}
+      />
       <Box
-        component="form"
-        autoComplete="off"
-        noValidate
-        onSubmit={handleFormSubmit}
-        sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}
+        role="tabpanel"
+        id={`${tabsId}-data-panel`}
+        aria-labelledby={`${tabsId}-data-tab`}
+        hidden={activeTab !== 0}
+        sx={{
+          ...formColumns,
+          display: activeTab === 0 ? "grid" : "none",
+        }}
       >
-        <Card variant="outlined" sx={{ borderRadius: 3 }}>
-          <Tabs
-            value={activeTab}
-            onChange={(_, value: number) => {
-              setActiveTab(value)
-            }}
-            aria-label={t("userForm.sections")}
-          >
-            <Tab
-              id={`${tabsId}-data-tab`}
-              aria-controls={`${tabsId}-data-panel`}
-              label={t("userForm.dataTab")}
-              icon={<PersonOutlineOutlined />}
-              iconPosition="start"
-              sx={{ textTransform: "none", minHeight: 56 }}
-            />
-            <Tab
-              id={`${tabsId}-groups-tab`}
-              aria-controls={`${tabsId}-groups-panel`}
-              label={t("userForm.groups")}
-              icon={<GroupsOutlined />}
-              iconPosition="start"
-              sx={{ textTransform: "none", minHeight: 56 }}
-            />
-            <Tab
-              id={`${tabsId}-roles-tab`}
-              aria-controls={`${tabsId}-roles-panel`}
-              label={t("roles.title")}
-              sx={{ textTransform: "none", minHeight: 56 }}
-            />
-          </Tabs>
-        </Card>
         <Box
-          role="tabpanel"
-          id={`${tabsId}-data-panel`}
-          aria-labelledby={`${tabsId}-data-tab`}
-          hidden={activeTab !== 0}
           sx={{
-            display: activeTab !== 0 ? "none" : "grid",
+            display: "grid",
             gridTemplateColumns: {
               xs: "minmax(0, 1fr)",
-              lg: "280px minmax(0, 1fr)",
+              sm: "repeat(2, minmax(0, 1fr))",
+              md: "minmax(0, 1fr)",
             },
             alignItems: "start",
-            gap: 2.5,
+            gap: 2,
           }}
         >
-          <Box
-            sx={{
-              display: "grid",
-              gridTemplateColumns: {
-                xs: "minmax(0, 1fr)",
-                sm: "repeat(2, minmax(0, 1fr))",
-                lg: "minmax(0, 1fr)",
-              },
-              alignItems: "start",
-              gap: 2.5,
-            }}
-          >
-            <Card variant="outlined" sx={{ borderRadius: 3, minWidth: 0 }}>
-              <CardContent sx={{ p: 2.5 }}>
-                <UserPhotoField
-                  authMethod={authMethod}
-                  displayName={displayName}
-                  photo={photo}
-                  savedPhotoUrl={user && getUserPhotoUrl(user)}
-                  canEdit={canEditPhoto}
-                  disabled={isSubmitting}
-                  onChange={setPhoto}
-                />
-              </CardContent>
-              <Divider />
-              <Box sx={{ p: 2.5 }}>
-                <Controller
-                  name="is_active"
-                  control={control}
-                  render={({ field }) => (
-                    <Stack spacing={0.25}>
-                      <FormControlLabel
-                        labelPlacement="start"
-                        sx={{ m: 0, justifyContent: "space-between" }}
-                        label={
-                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                            {t("common.active")}
-                          </Typography>
-                        }
-                        control={
-                          <Switch
-                            disabled={isSubmitting}
-                            checked={field.value}
-                            onChange={event => {
-                              field.onChange(event.target.checked)
-                            }}
-                          />
-                        }
-                      />
-                      <Typography variant="caption" color="text.secondary">
-                        {t(
-                          field.value
-                            ? "userForm.signInAllowed"
-                            : "userForm.signInBlocked",
-                        )}
-                      </Typography>
-                    </Stack>
-                  )}
-                />
-              </Box>
-            </Card>
-            <UserFormSection
-              title={t("userForm.accountTitle")}
-              icon={<LockOutlined />}
-            >
-              <Stack spacing={2}>
-                <TextField
-                  size="small"
-                  fullWidth
-                  label={t("common.username")}
-                  {...register("username")}
-                  error={!!errors.username}
-                  helperText={errors.username?.message}
-                  required
-                  disabled={isSubmitting}
-                  autoComplete="off"
-                />
-                {isLdap ? (
-                  <TextField
-                    size="small"
-                    fullWidth
-                    label={t("common.password")}
-                    value={t("userForm.passwordFromAd")}
-                    disabled
-                    sx={{ "& .MuiInputBase-input": { fontSize: "0.8125rem" } }}
-                  />
-                ) : (
-                  <TextField
-                    size="small"
-                    fullWidth
-                    label={t("common.password")}
-                    value={password}
-                    type={showPassword ? "text" : "password"}
-                    slotProps={{
-                      input: {
-                        endAdornment: (
-                          <InputAdornment position="end">
-                            <Tooltip title={t("userForm.generatePassword")}>
-                              <span>
-                                <IconButton
-                                  type="button"
-                                  size="small"
-                                  aria-label={t("userForm.generatePassword")}
-                                  disabled={isSubmitting}
-                                  onClick={() => {
-                                    setValue("password", generatePassword(), {
-                                      shouldDirty: true,
-                                      shouldValidate: true,
-                                    })
-                                    setShowPassword(true)
-                                  }}
-                                >
-                                  <AutoFixHighOutlined fontSize="small" />
-                                </IconButton>
-                              </span>
-                            </Tooltip>
-                            <Tooltip
-                              title={t(
-                                showPassword
-                                  ? "userForm.hidePassword"
-                                  : "userForm.showPassword",
-                              )}
-                            >
-                              <span>
-                                <IconButton
-                                  type="button"
-                                  size="small"
-                                  aria-label={t(
-                                    showPassword
-                                      ? "userForm.hidePassword"
-                                      : "userForm.showPassword",
-                                  )}
-                                  disabled={isSubmitting}
-                                  onClick={() => {
-                                    setShowPassword(value => !value)
-                                  }}
-                                >
-                                  {showPassword ? (
-                                    <VisibilityOffOutlined fontSize="small" />
-                                  ) : (
-                                    <VisibilityOutlined fontSize="small" />
-                                  )}
-                                </IconButton>
-                              </span>
-                            </Tooltip>
-                          </InputAdornment>
-                        ),
-                      },
-                    }}
-                    autoComplete="new-password"
-                    {...register("password")}
-                    helperText={
-                      isEdit && !password
-                        ? t("userForm.passwordKeepEmpty")
-                        : " "
-                    }
-                    disabled={isSubmitting}
-                  />
+          <Card variant="outlined" sx={{ borderRadius: 3, minWidth: 0 }}>
+            <CardContent sx={{ p: 2.25 }}>
+              <UserPhotoField
+                authMethod={authMethod}
+                displayName={displayName}
+                photo={photo}
+                savedPhotoUrl={user && getUserPhotoUrl(user)}
+                canEdit={canEditPhoto}
+                disabled={isSubmitting}
+                onChange={setPhoto}
+              />
+            </CardContent>
+            <Divider />
+            <Box sx={{ px: 2.5, py: 1.5 }}>
+              <Controller
+                name="is_active"
+                control={control}
+                render={({ field }) => (
+                  <Stack spacing={0.25}>
+                    <FormControlLabel
+                      labelPlacement="start"
+                      sx={{ m: 0, justifyContent: "space-between" }}
+                      label={
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                          {t("common.active")}
+                        </Typography>
+                      }
+                      control={
+                        <Switch
+                          disabled={isSubmitting}
+                          checked={field.value}
+                          onChange={event => {
+                            field.onChange(event.target.checked)
+                          }}
+                        />
+                      }
+                    />
+                    <Typography variant="caption" color="textSecondary">
+                      {t(
+                        field.value
+                          ? "userForm.signInAllowed"
+                          : "userForm.signInBlocked",
+                      )}
+                    </Typography>
+                  </Stack>
                 )}
-              </Stack>
-            </UserFormSection>
-          </Box>
-          <Stack spacing={2.5} sx={{ minWidth: 0 }}>
-            <UserFormSection
-              title={t("userForm.personalTitle")}
-              icon={<PersonOutlineOutlined />}
-            >
-              <Box sx={fieldGrid}>
-                <TextField
-                  size="small"
-                  fullWidth
-                  label={t("common.fullName")}
-                  {...register("full_name")}
-                  disabled={isSubmitting}
-                />
-                <TextField
-                  size="small"
-                  fullWidth
-                  label={t("common.email")}
-                  type="email"
-                  {...register("email")}
-                  error={!!errors.email}
-                  helperText={errors.email?.message}
-                  disabled={isSubmitting}
-                />
-                <TextField
-                  size="small"
-                  fullWidth
-                  label={t("userForm.mobilePhone")}
-                  type="tel"
-                  {...register("mobile_phone")}
-                  disabled={isSubmitting}
-                />
-                <TextField
-                  size="small"
-                  fullWidth
-                  label={t("userForm.ipPhone")}
-                  type="tel"
-                  {...register("ip_phone")}
-                  disabled={isSubmitting}
-                />
-                <TextField
-                  size="small"
-                  fullWidth
-                  label={t("userForm.messenger")}
-                  {...register("messenger")}
-                  disabled={isSubmitting}
-                  sx={{ gridColumn: "1 / -1" }}
-                />
-              </Box>
-            </UserFormSection>
-            <UserFormSection
-              title={t("userForm.workTitle")}
-              icon={<BusinessOutlined />}
-            >
-              <Box sx={fieldGrid}>
-                <TextField
-                  size="small"
-                  fullWidth
-                  label={t("common.company")}
-                  {...register("company")}
-                  disabled={isSubmitting}
-                  sx={{ gridColumn: "1 / -1" }}
-                />
-                <TextField
-                  size="small"
-                  fullWidth
-                  label={t("common.department")}
-                  {...register("department")}
-                  disabled={isSubmitting}
-                />
-                <TextField
-                  size="small"
-                  fullWidth
-                  label={t("common.position")}
-                  {...register("position")}
-                  disabled={isSubmitting}
-                />
-              </Box>
-            </UserFormSection>
-          </Stack>
-        </Box>
-        <Box
-          role="tabpanel"
-          id={`${tabsId}-groups-panel`}
-          aria-labelledby={`${tabsId}-groups-tab`}
-          hidden={activeTab !== 1}
-        >
-          {groupsSection}
-        </Box>
-        <Box
-          role="tabpanel"
-          id={`${tabsId}-roles-panel`}
-          aria-labelledby={`${tabsId}-roles-tab`}
-          hidden={activeTab !== 2}
-        >
-          {activeTab === 2 && (
-            <RolesPicker
-              assigned={assignedRoles}
-              selected={roleIds}
-              onChange={setRoleSelection}
-              disabled={isSubmitting}
-              lockedIds={
-                isEdit ? undefined : new Set(defaultRoles.map(role => role.id))
-              }
-            />
-          )}
-        </Box>
-        <FormActions
-          backTo="/users"
-          saving={isSubmitting}
-          hint={t(hasChanges ? "userForm.unsavedChanges" : "common.saveHint")}
-        >
-          {submitError && (
-            <Box sx={{ mt: 1.5 }}>
-              <SaveErrorAlert>
-                {submitError === "photo" ? (
-                  t("userPhoto.uploadError")
-                ) : (
-                  <>
-                    <Box component="span">{t("common.saveError")}</Box>
-                    {submitErrorDetail && <>: {submitErrorDetail}</>}
-                  </>
-                )}
-              </SaveErrorAlert>
+              />
             </Box>
-          )}
-        </FormActions>
+          </Card>
+          <UserFormSection
+            title={t("userForm.accountTitle")}
+            icon={<LockOutlined />}
+          >
+            <Stack spacing={2}>
+              <TextField
+                size="small"
+                fullWidth
+                label={t("common.username")}
+                {...register("username")}
+                error={!!errors.username}
+                helperText={errors.username?.message}
+                required
+                disabled={isSubmitting}
+                autoComplete="off"
+              />
+              {isLdap ? (
+                <TextField
+                  size="small"
+                  fullWidth
+                  label={t("common.password")}
+                  value={t("userForm.passwordFromAd")}
+                  disabled
+                  sx={{ "& .MuiInputBase-input": { fontSize: "0.8125rem" } }}
+                />
+              ) : (
+                <TextField
+                  size="small"
+                  fullWidth
+                  label={t("common.password")}
+                  value={password}
+                  type={showPassword ? "text" : "password"}
+                  slotProps={{
+                    input: {
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <Tooltip title={t("userForm.generatePassword")}>
+                            <span>
+                              <IconButton
+                                type="button"
+                                size="small"
+                                aria-label={t("userForm.generatePassword")}
+                                disabled={isSubmitting}
+                                onClick={() => {
+                                  setValue("password", generatePassword(), {
+                                    shouldDirty: true,
+                                    shouldValidate: true,
+                                  })
+                                  setShowPassword(true)
+                                }}
+                              >
+                                <AutoFixHighOutlined fontSize="small" />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                          <Tooltip
+                            title={t(
+                              showPassword
+                                ? "userForm.hidePassword"
+                                : "userForm.showPassword",
+                            )}
+                          >
+                            <span>
+                              <IconButton
+                                type="button"
+                                size="small"
+                                aria-label={t(
+                                  showPassword
+                                    ? "userForm.hidePassword"
+                                    : "userForm.showPassword",
+                                )}
+                                disabled={isSubmitting}
+                                onClick={() => {
+                                  setShowPassword(value => !value)
+                                }}
+                              >
+                                {showPassword ? (
+                                  <VisibilityOffOutlined fontSize="small" />
+                                ) : (
+                                  <VisibilityOutlined fontSize="small" />
+                                )}
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                        </InputAdornment>
+                      ),
+                    },
+                  }}
+                  autoComplete="new-password"
+                  {...register("password")}
+                  helperText={
+                    isEdit && !password ? t("userForm.passwordKeepEmpty") : " "
+                  }
+                  disabled={isSubmitting}
+                />
+              )}
+            </Stack>
+          </UserFormSection>
+        </Box>
+        <Stack spacing={2} sx={{ minWidth: 0 }}>
+          <UserFormSection
+            title={t("userForm.personalTitle")}
+            icon={<PersonOutlineOutlined />}
+          >
+            <Box sx={formFields}>
+              <TextField
+                size="small"
+                fullWidth
+                label={t("common.fullName")}
+                {...register("full_name")}
+                disabled={isSubmitting}
+              />
+              <TextField
+                size="small"
+                fullWidth
+                label={t("common.email")}
+                type="email"
+                {...register("email")}
+                error={!!errors.email}
+                helperText={errors.email?.message}
+                disabled={isSubmitting}
+              />
+              <TextField
+                size="small"
+                fullWidth
+                label={t("userForm.mobilePhone")}
+                type="tel"
+                {...register("mobile_phone")}
+                disabled={isSubmitting}
+              />
+              <TextField
+                size="small"
+                fullWidth
+                label={t("userForm.ipPhone")}
+                type="tel"
+                {...register("ip_phone")}
+                disabled={isSubmitting}
+              />
+              <TextField
+                size="small"
+                fullWidth
+                label={t("userForm.messenger")}
+                {...register("messenger")}
+                disabled={isSubmitting}
+                sx={{ gridColumn: "1 / -1" }}
+              />
+            </Box>
+          </UserFormSection>
+          <UserFormSection
+            title={t("userForm.workTitle")}
+            icon={<BusinessOutlined />}
+          >
+            <Box sx={formFields}>
+              <TextField
+                size="small"
+                fullWidth
+                label={t("common.company")}
+                {...register("company")}
+                disabled={isSubmitting}
+                sx={{ gridColumn: "1 / -1" }}
+              />
+              <TextField
+                size="small"
+                fullWidth
+                label={t("common.department")}
+                {...register("department")}
+                disabled={isSubmitting}
+              />
+              <TextField
+                size="small"
+                fullWidth
+                label={t("common.position")}
+                {...register("position")}
+                disabled={isSubmitting}
+              />
+            </Box>
+          </UserFormSection>
+        </Stack>
       </Box>
-    </Box>
+      <Box
+        role="tabpanel"
+        id={`${tabsId}-groups-panel`}
+        aria-labelledby={`${tabsId}-groups-tab`}
+        hidden={activeTab !== 1}
+      >
+        <UserGroupsField
+          assigned={user?.groups ?? defaultGroups}
+          hint={t(isEdit ? "userForm.groupsHint" : "userForm.createGroupsHint")}
+          options={groupsQuery.currentData}
+          error={groupsQuery.error}
+          onRetry={() => {
+            void groupsQuery.refetch()
+          }}
+          selected={groupIds}
+          onChange={setSelection}
+          disabled={isSubmitting}
+          lockedIds={isEdit ? undefined : defaultGroupIds}
+        />
+      </Box>
+      <Box
+        role="tabpanel"
+        id={`${tabsId}-roles-panel`}
+        aria-labelledby={`${tabsId}-roles-tab`}
+        hidden={activeTab !== 2}
+      >
+        {activeTab === 2 && (
+          <RolesPicker
+            selected={selectedRoles}
+            onChange={setRoleSelection}
+            disabled={isSubmitting}
+            lockedIds={
+              isEdit ? undefined : new Set(defaultRoles.map(role => role.id))
+            }
+          />
+        )}
+      </Box>
+      <FormActions
+        backTo="/users"
+        saving={isSubmitting}
+        hint={t(hasChanges ? "userForm.unsavedChanges" : "common.saveHint")}
+      >
+        {submitError && (
+          <Box sx={{ mt: 1.5 }}>
+            <SaveErrorAlert>
+              {submitError === "photo" ? (
+                t("userPhoto.uploadError")
+              ) : (
+                <>
+                  <Box component="span">{t("common.saveError")}</Box>
+                  {submitErrorDetail && <>: {submitErrorDetail}</>}
+                </>
+              )}
+            </SaveErrorAlert>
+          </Box>
+        )}
+      </FormActions>
+    </FormLayout>
   )
 }
 
