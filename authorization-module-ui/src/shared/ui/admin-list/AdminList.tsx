@@ -25,7 +25,7 @@ import { Link } from "react-router-dom"
 import { getApiErrorDetail, isForbiddenError } from "../../api/baseApi"
 import type { Page, ListSort } from "../../api/types"
 import { AccessDenied } from "../access-denied"
-import { ListSortControls, SortableTableCell, useListSort } from "../list-sort"
+import { SortableTableCell, useListSort } from "../list-sort"
 
 export const useListPage = <Field extends string>(initial: Field) => {
   const [page, setPage] = useState(1)
@@ -59,8 +59,7 @@ type Props<Item, Field extends string> = {
   limit: number
   setLimit: (limit: number) => void
   sort?: ListSort<Field>
-  sortLabels?: Record<Field, string>
-  sortBy?: (field: Field, order?: ListSort<Field>["sort_order"]) => void
+  sortBy?: (field: Field) => void
   createTo?: string
   toolbar?: ReactNode
   notice?: ReactNode
@@ -84,7 +83,6 @@ export function AdminList<Item, Field extends string>({
   limit,
   setLimit,
   sort,
-  sortLabels,
   sortBy,
   createTo,
   toolbar,
@@ -174,26 +172,7 @@ export function AdminList<Item, Field extends string>({
             }}
           >
             {toolbar && (
-              <Box sx={{ flex: { xs: "1 0 100%", sm: "1 1 0" }, minWidth: 0 }}>
-                {toolbar}
-              </Box>
-            )}
-            {sort && sortBy && sortLabels && (
-              <Box
-                sx={{
-                  ml: "auto",
-                  minWidth: 0,
-                  flex: { xs: "1 1 132px", sm: "0 0 170px" },
-                  "& .MuiTextField-root": { mb: 0, minWidth: 0, width: "100%" },
-                  "& .MuiInputBase-root": { fontSize: "0.875rem", height: 40 },
-                }}
-              >
-                <ListSortControls
-                  fields={sortLabels}
-                  sort={sort}
-                  onSort={sortBy}
-                />
-              </Box>
+              <Box sx={{ flex: "1 1 168px", minWidth: 0 }}>{toolbar}</Box>
             )}
             {createTo && (
               <Button
@@ -201,7 +180,7 @@ export function AdminList<Item, Field extends string>({
                 to={createTo}
                 variant="contained"
                 startIcon={<AddRounded />}
-                sx={{ px: { xs: 1.5, sm: 2.25 } }}
+                sx={{ ml: "auto", px: { xs: 1.5, sm: 2.25 } }}
               >
                 {t("common.create")}
               </Button>

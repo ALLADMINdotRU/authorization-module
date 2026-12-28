@@ -10,9 +10,7 @@ import {
   Avatar,
   Box,
   ButtonBase,
-  Tooltip,
   Divider,
-  IconButton,
   ListItemIcon,
   ListItemText,
   Menu,
@@ -62,28 +60,6 @@ export const UserMenu = ({
 
   return (
     <>
-      <Tooltip title={t(isDark ? "userMenu.useLight" : "userMenu.useDark")}>
-        <IconButton
-          aria-label={t(isDark ? "userMenu.useLight" : "userMenu.useDark")}
-          sx={{
-            display: { xs: "none", sm: "inline-flex" },
-            color: "text.secondary",
-          }}
-          onClick={() => {
-            setMode(isDark ? "light" : "dark")
-          }}
-        >
-          {isDark ? (
-            <LightModeOutlined />
-          ) : (
-            <DarkModeOutlined sx={{ fontSize: 21 }} />
-          )}
-        </IconButton>
-      </Tooltip>
-      <Divider
-        orientation="vertical"
-        sx={{ display: { xs: "none", sm: "block" }, height: 28, mx: 1 }}
-      />
       <ButtonBase
         id={buttonId}
         aria-label={t("userMenu.label")}
@@ -185,7 +161,7 @@ export const UserMenu = ({
             setMode(isDark ? "light" : "dark")
             closeMenu()
           }}
-          sx={{ ...fullWidth, gap: 1, display: { xs: "flex", sm: "none" } }}
+          sx={{ ...fullWidth, gap: 1 }}
         >
           <ListItemIcon>
             {isDark ? (

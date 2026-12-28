@@ -10,14 +10,13 @@ export const useListSort = <Field extends string>(
     sort_order: "asc",
   })
 
-  const sortBy = (field: Field, order?: ListSort<Field>["sort_order"]) => {
+  const sortBy = (field: Field) => {
     setSort(current => ({
       sort_by: field,
       sort_order:
-        order ??
-        (current.sort_by === field && current.sort_order === "asc"
+        current.sort_by === field && current.sort_order === "asc"
           ? "desc"
-          : "asc"),
+          : "asc",
     }))
     resetPage()
   }

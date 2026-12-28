@@ -26,11 +26,6 @@ export const RolesPage = () => {
   const query = useListRolesQuery({ page, limit, ...sort })
   const [remove, { isLoading }] = useDeleteRoleMutation()
   const [target, setTarget] = useState<Role>()
-  const labels = {
-    id: "ID",
-    name: t("roles.name"),
-    description: t("roles.description"),
-  }
   const system = (item: Role) => item.name === "admin" || item.name === "user"
   const title = (item: Role) => (
     <RowName
@@ -82,7 +77,6 @@ export const RolesPage = () => {
         {...controls}
         query={query}
         keyOf={item => item.id}
-        sortLabels={labels}
         title={t("roles.title")}
         empty={t("roles.empty")}
         loadError={t("roles.loadError")}
@@ -90,10 +84,15 @@ export const RolesPage = () => {
         actions={actions}
         columns={[
           { field: "id", label: "ID", width: 62, render: item => item.id },
-          { field: "name", label: labels.name, width: "30%", render: title },
+          {
+            field: "name",
+            label: t("roles.name"),
+            width: "30%",
+            render: title,
+          },
           {
             field: "description",
-            label: labels.description,
+            label: t("roles.description"),
             render: item => (
               <Typography variant="body2" color="textSecondary">
                 {item.description ?? "—"}
