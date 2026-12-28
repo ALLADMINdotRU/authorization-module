@@ -229,7 +229,7 @@ describe.each([
     { viewport: "desktop", isMobile: false },
     { viewport: "mobile", isMobile: true },
   ])("$viewport", ({ isMobile }) => {
-    const listControl = isMobile ? "combobox" : "table"
+    const listControl = isMobile ? "article" : "table"
 
     it("hides the list and actions while loading and after access is denied", async () => {
       const detail = "Недостаточно прав (требуется роль admin)"
@@ -274,6 +274,7 @@ describe.each([
 
       expect(screen.queryByRole("progressbar")).not.toBeInTheDocument()
       expect(await screen.findByRole(listControl)).toBeInTheDocument()
+      expect(screen.queryByText("Sort by")).not.toBeInTheDocument()
       expect(screen.getByRole("link", { name: "Create" })).toBeInTheDocument()
     })
 

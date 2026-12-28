@@ -26,12 +26,6 @@ export const GroupsPage = () => {
   const query = useListGroupsQuery({ page, limit, ...sort })
   const [remove, { isLoading }] = useDeleteGroupMutation()
   const [target, setTarget] = useState<Group>()
-  const labels = {
-    id: "ID",
-    name: t("groups.name"),
-    description: t("groups.description"),
-    is_builtin: t("groups.builtin"),
-  }
   const title = (item: Group) => (
     <RowName to={editPath(item)} name={item.name} icon={<GroupsOutlined />} />
   )
@@ -65,7 +59,6 @@ export const GroupsPage = () => {
         {...controls}
         query={query}
         keyOf={item => item.id}
-        sortLabels={labels}
         title={t("groups.title")}
         empty={t("groups.empty")}
         loadError={t("groups.loadError")}
@@ -73,10 +66,15 @@ export const GroupsPage = () => {
         actions={actions}
         columns={[
           { field: "id", label: "ID", width: 62, render: item => item.id },
-          { field: "name", label: labels.name, width: "30%", render: title },
+          {
+            field: "name",
+            label: t("groups.name"),
+            width: "30%",
+            render: title,
+          },
           {
             field: "description",
-            label: labels.description,
+            label: t("groups.description"),
             render: item => (
               <Typography variant="body2" color="textSecondary">
                 {item.description ?? "—"}

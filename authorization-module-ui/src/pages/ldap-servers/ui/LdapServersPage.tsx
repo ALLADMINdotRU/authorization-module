@@ -139,23 +139,6 @@ export const LdapServersPage = () => {
   const [testServer, test] = useTestLdapServerMutation()
   const [target, setTarget] = useState<LdapServer>()
   const narrow = useMediaQuery(theme => theme.breakpoints.down(1320))
-  const sortLabels: Record<LdapServerSortField, string> = {
-    id: "ID",
-    name: t("ldapServers.name"),
-    host: t("ldapServers.host"),
-    port: t("ldapServers.port"),
-    use_ssl: t("ldapServers.ssl"),
-    priority: t("ldapServers.priority"),
-    is_active: t("common.active"),
-    domain: t("ldapServerForm.domain"),
-    base_dn: t("ldapServerForm.baseDn"),
-    bind_username: t("ldapServerForm.bindUsername"),
-    search_filter: t("ldapServerForm.searchFilter"),
-    auto_login_enabled: t("ldapServerForm.autoLogin"),
-    created_at: t("common.createdAt"),
-    updated_at: t("common.updatedAt"),
-  }
-
   const handleTest = async (server: LdapServer) => {
     const { data, error } = await testServer(server.id)
     if (isForbiddenError(error)) return
@@ -232,7 +215,6 @@ export const LdapServersPage = () => {
         {...controls}
         query={query}
         keyOf={server => server.id}
-        sortLabels={sortLabels}
         title={t("ldapServers.title")}
         empty={t("ldapServers.empty")}
         loadError={t("ldapServers.loadError")}
@@ -274,7 +256,7 @@ export const LdapServersPage = () => {
               ]),
           {
             field: "priority",
-            label: sortLabels.priority,
+            label: t("ldapServers.priority"),
             width: 120,
             render: server => server.priority,
           },

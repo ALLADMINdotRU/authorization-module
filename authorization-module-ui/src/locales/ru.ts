@@ -25,9 +25,6 @@ export default {
     yes: "Да",
     no: "Нет",
     actions: "Действия",
-    sortBy: "Сортировать по",
-    sortAscending: "По возрастанию",
-    sortDescending: "По убыванию",
     loading: "Загрузка данных",
     insufficientPermissions: "Недостаточно прав",
     createdAt: "Дата создания",
@@ -60,8 +57,6 @@ export default {
     ldapServers: "LDAP-серверы",
   },
   userMenu: {
-    useLight: "Включить светлую тему",
-    useDark: "Включить тёмную тему",
     label: "Меню пользователя",
     russian: "Русский",
     english: "Английский",
@@ -115,11 +110,7 @@ export default {
       "Пользователь сохранён. Не удалось загрузить фото. Нажмите «Сохранить», чтобы повторить.",
   },
   assignments: {
-    selected: "Выбрано",
-    remove: "Убрать {{name}} из выбранных",
     locked: "Назначено автоматически",
-    empty: "Пока ничего не выбрано",
-    hint: "Отметьте нужные строки в списке",
   },
   userForm: {
     sections: "Разделы карточки пользователя",
@@ -134,7 +125,6 @@ export default {
     accessTitle: "Группы",
     groupsHint:
       "Группы определяют подразделения и команды. Права назначаются через роли.",
-    selectedGroups: "Выбрано: {{count}}",
     signInAllowed: "Вход в систему разрешён",
     signInBlocked: "Вход в систему заблокирован",
     unsavedChanges: "Есть несохранённые изменения",

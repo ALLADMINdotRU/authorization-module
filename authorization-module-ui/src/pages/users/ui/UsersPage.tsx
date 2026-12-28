@@ -44,24 +44,6 @@ export const UsersPage = () => {
     useRestoreUserMutation()
   const [target, setTarget] = useState<User>()
   const narrow = useMediaQuery(theme => theme.breakpoints.down(1280))
-  const sortLabels: Record<UserSortField, string> = {
-    id: "ID",
-    username: t("common.username"),
-    full_name: t("common.fullName"),
-    email: t("common.email"),
-    company: t("common.company"),
-    department: t("common.department"),
-    position: t("common.position"),
-    is_active: t("common.active"),
-    deleted_at: t("users.deletedAt"),
-    mobile_phone: t("userForm.mobilePhone"),
-    ip_phone: t("userForm.ipPhone"),
-    messenger: t("userForm.messenger"),
-    auth_method: t("userForm.authMethod"),
-    created_at: t("common.createdAt"),
-    is_deleted: t("common.deleted"),
-  }
-
   const actions = (user: User) => (
     <RowActions
       to={`/users/${String(user.id)}/edit`}
@@ -98,7 +80,6 @@ export const UsersPage = () => {
         {...controls}
         query={query}
         keyOf={user => user.id}
-        sortLabels={sortLabels}
         title={t("users.title")}
         empty={t("users.empty")}
         loadError={t("users.loadError")}

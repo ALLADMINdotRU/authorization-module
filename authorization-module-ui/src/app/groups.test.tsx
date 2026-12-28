@@ -121,9 +121,8 @@ it("creates a group and retries only the failed assignment without creating it a
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Some changes have been saved",
   )
-  expect(
-    screen.getByRole("button", { name: "Remove ivan from selection" }),
-  ).toBeEnabled()
+  expect(screen.getByRole("checkbox", { name: "ivan" })).toBeChecked()
+  expect(screen.getByRole("checkbox", { name: "ivan" })).toBeEnabled()
   form.save()
   await screen.findByText("Saved")
   expect(form.writes).toEqual([
@@ -167,8 +166,9 @@ it("keeps existing members when adding one from another catalog page", async () 
   fireEvent.click(await screen.findByRole("button", { name: "Go to page 2" }))
   fireEvent.click(await screen.findByRole("checkbox", { name: "anna" }))
   expect(
-    screen.getByRole("button", { name: "Remove ivan from selection" }),
-  ).toBeEnabled()
+    screen.queryByRole("checkbox", { name: "ivan" }),
+  ).not.toBeInTheDocument()
+  expect(screen.queryByText("Selected")).not.toBeInTheDocument()
   form.save()
   await screen.findByText("Saved")
   expect(form.writes).toEqual([
@@ -181,16 +181,17 @@ it("keeps existing members when adding one from another catalog page", async () 
   expect(form.reads.some(path => path.includes("page=2"))).toBe(true)
 })
 
-it("removes a member from the selection while browsing another page", async () => {
+it("keeps checkboxes in sync when returning to a page and removing a member", async () => {
   const form = openForm()
   fireEvent.click(await screen.findByRole("button", { name: "Go to page 2" }))
   fireEvent.click(await screen.findByRole("checkbox", { name: "anna" }))
-  fireEvent.click(
-    screen.getByRole("button", { name: "Remove ivan from selection" }),
-  )
-  expect(
-    screen.queryByRole("button", { name: "Remove ivan from selection" }),
-  ).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole("button", { name: "Go to page 1" }))
+  const ivan = await screen.findByRole("checkbox", { name: "ivan" })
+  expect(ivan).toBeChecked()
+  fireEvent.click(ivan)
+  expect(ivan).not.toBeChecked()
+  fireEvent.click(screen.getByRole("button", { name: "Go to page 2" }))
+  expect(await screen.findByRole("checkbox", { name: "anna" })).toBeChecked()
   form.save()
   await screen.findByText("Saved")
   expect(form.writes[0].body).toEqual({ user_ids: [21] })
@@ -209,9 +210,7 @@ it("can edit details when catalogs fail without clearing assigned members", asyn
     target: { value: "renamed" },
   })
   await screen.findAllByText("Catalog unavailable")
-  expect(
-    screen.getByRole("button", { name: "Remove ivan from selection" }),
-  ).toBeEnabled()
+  expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled()
   form.save()
   await screen.findByText("Saved")
   expect(form.writes).toEqual([

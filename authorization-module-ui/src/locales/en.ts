@@ -25,9 +25,6 @@ export default {
     yes: "Yes",
     no: "No",
     actions: "Actions",
-    sortBy: "Sort by",
-    sortAscending: "Ascending",
-    sortDescending: "Descending",
     loading: "Loading data",
     insufficientPermissions: "Insufficient permissions",
     createdAt: "Created at",
@@ -60,8 +57,6 @@ export default {
     ldapServers: "LDAP servers",
   },
   userMenu: {
-    useLight: "Use light theme",
-    useDark: "Use dark theme",
     label: "User menu",
     russian: "Russian",
     english: "English",
@@ -115,11 +110,7 @@ export default {
       "The user was saved, but the photo could not be uploaded. Select Save to retry.",
   },
   assignments: {
-    selected: "Selected",
-    remove: "Remove {{name}} from selection",
     locked: "Assigned automatically",
-    empty: "Nothing selected yet",
-    hint: "Select entries in the list",
   },
   userForm: {
     sections: "User form sections",
@@ -134,7 +125,6 @@ export default {
     accessTitle: "Groups",
     groupsHint:
       "Groups represent teams and departments. Permissions are assigned through roles.",
-    selectedGroups: "Selected: {{count}}",
     signInAllowed: "Sign-in is allowed",
     signInBlocked: "Sign-in is blocked",
     unsavedChanges: "You have unsaved changes",
